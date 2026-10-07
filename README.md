@@ -67,6 +67,17 @@ classic scripts rather than ES modules (see [Conventions](#conventions)).
 A text editor. Nothing is compiled, installed or generated, so there is no
 package manager, lockfile or toolchain to set up.
 
+### Docker
+
+Build and run the static site with Docker:
+
+```sh
+docker build -t gsl-campus-map .
+docker run --rm -p 8080:80 gsl-campus-map
+```
+
+Open `http://localhost:8080/` in a browser. Stop the container with Ctrl+C.
+
 ## Pages
 
 ```

@@ -1,0 +1,9 @@
+.git
+.gitignore
+.vscode
+.idea
+docs
+README.md
+*.log
+*.tmp
+*.bak
