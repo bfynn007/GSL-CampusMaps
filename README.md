@@ -78,6 +78,27 @@ docker run --rm -p 8080:80 gsl-campus-map
 
 Open `http://localhost:8080/` in a browser. Stop the container with Ctrl+C.
 
+### OVHcloud VPS
+
+The production Compose setup runs the site behind Caddy, which serves the
+configured domain over HTTPS. On the VPS:
+
+1. Point the Cloudflare `A` record for `maps.gslaw.edu.gh` to the VPS's public
+   IPv4 address. Set the record to **DNS only** until HTTPS works.
+2. Open inbound TCP ports 80 and 443 in the VPS and OVHcloud firewalls. Install
+   Docker Engine and the Compose plugin.
+3. Clone this repository. `compose.yaml` serves `maps.gslaw.edu.gh` by default;
+   to use another hostname, copy `.env.example` to `.env` and change
+   `SITE_DOMAIN`.
+4. From the repository directory, run `docker compose up -d --build`.
+5. Visit `https://maps.gslaw.edu.gh/` and check `docker compose logs proxy` if
+   HTTPS is not ready yet. Caddy obtains and renews the certificate.
+6. Once HTTPS works directly, enable Cloudflare's proxy for the DNS record and
+   use Cloudflare SSL/TLS mode **Full (strict)**.
+
+To deploy later changes, pull the updated branch and rerun
+`docker compose up -d --build`.
+
 ## Pages
 
 ```
