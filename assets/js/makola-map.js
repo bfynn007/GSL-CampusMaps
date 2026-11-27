@@ -384,6 +384,14 @@
     if (open) map.placeCard(canvas, pinOf(open), info);
   });
 
+  // ---- live location (blue dot) ---------------------------------------------
+
+  GSL.locate.init({
+    layer: canvas.querySelector('.layer'),
+    button: document.getElementById('btnLocate'),
+    status: document.getElementById('locStatus')
+  });
+
   map.pauseWhenOffscreen(canvas);
   renderList();
 }(window.GSL));

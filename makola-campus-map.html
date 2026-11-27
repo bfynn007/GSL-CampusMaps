@@ -8,9 +8,12 @@
 <link rel="stylesheet" href="assets/css/base.css">
 <link rel="stylesheet" href="assets/css/map.css">
 <link rel="stylesheet" href="assets/css/map-makola.css">
+<link rel="stylesheet" href="assets/css/locate.css">
 <script src="assets/js/icons.js" defer></script>
 <script src="assets/js/map-core.js" defer></script>
 <script src="assets/data/makola.js" defer></script>
+<script src="assets/js/makola.geo.js" defer></script>
+<script src="assets/js/locate.js" defer></script>
 <script src="assets/js/makola-map.js" defer></script>
 </head>
 <body class="campus-makola">
@@ -51,6 +54,13 @@
       <span>Campuses</span>
     </a>
     <div class="title"><h1>Makola Campus Map</h1></div>
+
+    <button class="lbl-btn locate" id="btnLocate" type="button" aria-pressed="false" title="Show where you are on the map">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="3.2"/><circle cx="12" cy="12" r="7.4"/><path d="M12 2.5v2.6M12 18.9v2.6M2.5 12h2.6M18.9 12h2.6"/>
+      </svg>
+      <span class="label">My location</span>
+    </button>
 
     <button class="lbl-btn" id="btnLabels" type="button" aria-pressed="true" title="Show or hide the arrows and names">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -97,6 +107,8 @@
       <a class="campus-gps" href="https://www.google.com/maps?q=Ghana+School+of+Law,+Makola,+Accra"
          target="_blank" rel="noopener">Locate the campus on Google Map</a>
     </p>
+
+    <p class="loc-status" id="locStatus" role="status" aria-live="polite" hidden></p>
 
     <div class="stage">
       <div class="canvas" id="canvas">

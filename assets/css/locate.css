@@ -1,0 +1,24 @@
+/* locate.css — blue dot, accuracy ring and status line for the live-location layer. */
+
+.you-ring{position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:6}
+.you-ring circle{fill:rgba(37,99,235,.14); stroke:rgba(37,99,235,.55); stroke-width:1.5}
+
+.you-dot{
+  position:absolute; z-index:7; width:16px; height:16px; margin:-8px 0 0 -8px;
+  border-radius:50%; background:#2563eb; border:3px solid #fff;
+  box-shadow:0 1px 4px rgba(0,0,0,.4); pointer-events:none;
+}
+.you-dot::after{
+  content:""; position:absolute; inset:-9px; border-radius:50%;
+  border:2px solid rgba(37,99,235,.55); animation:you-pulse 2s ease-out infinite;
+}
+@keyframes you-pulse{from{transform:scale(.6); opacity:1} to{transform:scale(1.5); opacity:0}}
+@media (prefers-reduced-motion:reduce){.you-dot::after{animation:none; opacity:.5}}
+
+.loc-status{
+  margin:10px 0 0; padding:9px 12px; border-radius:9px;
+  background:var(--surface); border:1px solid var(--line);
+  box-shadow:var(--shadow-sm); font-size:.95rem; color:var(--ink);
+}
+.loc-status[hidden]{display:none}
+.loc-status a{color:var(--green); font-weight:600}
