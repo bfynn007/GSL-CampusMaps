@@ -43,7 +43,8 @@
     var wordCount = t.split(' ').length;
     if (PATTERNS.greet.test(t) && wordCount <= 4) return 'greet';
     if (PATTERNS.thanks.test(t) && wordCount <= 5) return 'thanks';
-    if (PATTERNS.help.test(t)) return 'help';
+    // "help" alone is a request for help; "help desk" is a place.
+    if (PATTERNS.help.test(t) && !GSL.search.keyWords(t.replace(PATTERNS.help, '')).length) return 'help';
     if (PATTERNS.whereami.test(t)) return 'whereami';
     if (PATTERNS.nearest.test(t)) return 'nearest';
     if (PATTERNS.howfar.test(t)) return 'howfar';
@@ -173,10 +174,22 @@
       var words = placeWords(text);
       if (!words) return null;
       var rows = o.finder.query(words);
-      if (!rows.length && words.indexOf(' ') > 0) {
+      var key = GSL.search.keyWords(words);
+      if (!rows.length && key.length > 1) {
         // Drop words that match nothing on their own ("were", stray letters) and try again.
-        var useful = words.split(' ').filter(function (w) { return o.finder.query(w).length; });
+        var useful = key.filter(function (w) { return o.finder.query(w).length; });
         if (useful.length) rows = o.finder.query(useful.join(' '));
+        if (!rows.length) {
+          // Still nothing together: go with the word that finds the best match on
+          // its own ("... the washroom" -> washroom), longer words first on a tie.
+          var best = null;
+          useful.forEach(function (w) {
+            var r = o.finder.query(w);
+            if (r.length && (!best || r[0].score > best.rows[0].score ||
+                (r[0].score === best.rows[0].score && w.length > best.word.length))) best = { word: w, rows: r };
+          });
+          if (best) rows = best.rows;
+        }
       }
       return rows.length ? rows : null;
     }
@@ -210,6 +223,11 @@
           '<div class="chat-acts">' + button('Turn on My location', function () { o.locator.start(); closeOnSmallScreens(); }, 'go') + '</div>');
       }
 
+      if (!GSL.search.keyWords(placeWords(text)).length) {
+        // "I want to visit the" (often a voice question cut off): ask, don't guess.
+        return add('bot', 'Which place would you like? Say or type its name, for example:' +
+          chips(['Washroom', 'Registry', 'Library', 'The Dome', 'Canteen', 'Clinic']));
+      }
       var rows = lookup(text);
       if (intent === 'nearest') {
         var serviceRow = rows && rows.filter(function (r) { return r.svc; })[0];
@@ -229,6 +247,8 @@
       if (!rows) return noMatch(text);
 
       var top = rows[0];
+      // "the washroom" means the closest one: answer with the way there.
+      if (top.svc && top.svc.key.indexOf('nearest:') === 0) return directions(top, false);
       if (intent === 'directions') return directions(top, false);
       if (intent === 'howfar') return directions(top, true);
 

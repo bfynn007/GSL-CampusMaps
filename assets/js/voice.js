@@ -37,27 +37,64 @@
       .trim();
   }
 
+  /**
+   * How natural a voice sounds, best first. Devices ship several: the newer
+   * "Natural"/"Neural"/"Online" and Google voices sound human, while the old
+   * "Desktop" and eSpeak ones sound robotic. Voices that need the internet are
+   * skipped when the phone is offline, since they would stay silent.
+   */
+  function voiceScore(v) {
+    var name = v.name || '', l = (v.lang || '').toLowerCase().replace('_', '-');
+    if (!/^en/.test(l)) return -1;
+    if (navigator.onLine === false && v.localService === false) return -1;
+    var s = 0;
+    if (/natural|neural/i.test(name)) s += 100;
+    if (/online/i.test(name)) s += 40;
+    if (/google/i.test(name)) s += 60;
+    if (/enhanced|premium|siri/i.test(name)) s += 50;
+    if (/samantha|daniel|karen|moira|serena|libby|sonia|ryan|aria|jenny|guy|abeo|ezinne/i.test(name)) s += 25;
+    if (/desktop|espeak|compact|zira|david|mark/i.test(name)) s -= 40;
+    if (l === 'en-gh' || l === 'en-ng') s += 30;
+    else if (l === 'en-gb') s += 20;
+    else if (l === 'en-us') s += 12;
+    else s += 6;
+    return s;
+  }
+
   var voiceChoice = null;
   function pickVoice() {
     if (voiceChoice || !canSpeak) return voiceChoice;
-    var voices = synth.getVoices() || [];
-    var want = lang().toLowerCase();
-    voiceChoice = voices.filter(function (v) { return v.lang && v.lang.toLowerCase() === want; })[0] ||
-      voices.filter(function (v) { return /^en/i.test(v.lang || ''); })[0] || null;
+    var best = null, bestScore = -1;
+    (synth.getVoices() || []).forEach(function (v) {
+      var s = voiceScore(v);
+      if (s > bestScore) { best = v; bestScore = s; }
+    });
+    voiceChoice = best;
     return voiceChoice;
   }
-  if (canSpeak && 'onvoiceschanged' in synth) {
+  if (canSpeak && synth.addEventListener) {
     synth.addEventListener('voiceschanged', function () { voiceChoice = null; pickVoice(); });
+  }
+  window.addEventListener('online', function () { voiceChoice = null; });
+  window.addEventListener('offline', function () { voiceChoice = null; });
+
+  /** Sentences, so long answers aren't cut off (some browsers stop after ~15 s). */
+  function sentences(text) {
+    return (text.match(/[^.!?]+[.!?]*/g) || [text]).map(function (s) { return s.trim(); }).filter(Boolean);
   }
 
   function say(text, opts) {
     if (!canSpeak || !text) return;
     if (opts && opts.interrupt) synth.cancel();
-    var u = new SpeechSynthesisUtterance(forSpeech(text));
-    u.lang = lang();
     var v = pickVoice();
-    if (v) u.voice = v;
-    synth.speak(u);
+    sentences(forSpeech(text)).forEach(function (part) {
+      var u = new SpeechSynthesisUtterance(part);
+      u.lang = v ? v.lang : lang();
+      try { if (v) u.voice = v; } catch (e) { /* voice went away: the default still speaks */ }
+      u.rate = 0.95;            // a touch slower than default sounds calmer and clearer
+      u.pitch = 1;
+      synth.speak(u);
+    });
   }
 
   function quiet() { if (canSpeak) synth.cancel(); }
@@ -70,28 +107,41 @@
     var rec = new Recognition();
     rec.lang = lang();
     rec.interimResults = true;
+    rec.continuous = true;      // don't stop at the first short pause ("I want to visit the ...")
     rec.maxAlternatives = 1;
-    var finalText = '', failed = false;
+    var finalText = '', failed = false, quietTimer = null;
+    var hardStop = setTimeout(function () { stop(); }, 15000);
+    function stop() { try { rec.stop(); } catch (e) { /* already stopped */ } }
+    function stopAfterQuiet(ms) { clearTimeout(quietTimer); quietTimer = setTimeout(stop, ms); }
     rec.onresult = function (event) {
       var interim = '';
-      for (var i = event.resultIndex; i < event.results.length; i++) {
+      finalText = '';
+      for (var i = 0; i < event.results.length; i++) {
         var part = event.results[i][0].transcript;
-        if (event.results[i].isFinal) finalText += part; else interim += part;
+        if (event.results[i].isFinal) finalText += part + ' '; else interim += part;
       }
       o.onInterim && o.onInterim((finalText + interim).trim());
+      // Finish once the speaker has paused: a little longer if mid-sentence.
+      stopAfterQuiet(interim ? 2200 : 1400);
     };
     rec.onerror = function (event) {
       failed = true;
       if (event.error === 'aborted') return;
       o.onError && o.onError(event.error || 'error');
     };
+    var lastInterim = '';
+    var reportInterim = o.onInterim;
+    o.onInterim = function (t) { lastInterim = t; reportInterim && reportInterim(t); };
     rec.onend = function () {
+      clearTimeout(quietTimer); clearTimeout(hardStop);
       o.onEnd && o.onEnd();
-      if (!failed && finalText.trim()) o.onFinal && o.onFinal(finalText.trim());
+      // Stopped by us mid-phrase: use what was heard so far.
+      var text = (finalText.trim() || lastInterim).trim();
+      if (!failed && text) o.onFinal && o.onFinal(text);
       else if (!failed) o.onError && o.onError('no-speech');
     };
-    try { rec.start(); } catch (e) { o.onError && o.onError('error'); return function () {}; }
-    return function () { try { rec.stop(); } catch (e) { /* already stopped */ } };
+    try { rec.start(); } catch (e) { clearTimeout(hardStop); o.onError && o.onError('error'); return function () {}; }
+    return stop;
   }
 
   /** A remembered on/off switch (per phone; works without storage too). */
@@ -109,6 +159,6 @@
 
   GSL.voice = {
     canSpeak: canSpeak, canListen: canListen,
-    say: say, quiet: quiet, listen: listen, pref: pref, _forSpeech: forSpeech
+    say: say, quiet: quiet, listen: listen, pref: pref, _forSpeech: forSpeech, _score: voiceScore
   };
 }(window.GSL));

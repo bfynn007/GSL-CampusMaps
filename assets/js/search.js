@@ -35,12 +35,27 @@
   var FILLER = ['where', 'is', 'are', 'the', 'a', 'an', 'to', 'do', 'i', 'can', 'find', 'how', 'get',
     'go', 'my', 'me', 'for', 'in', 'at', 'of', 'which', 'what', 'near', 'nearest', 'please', 'want', 'need',
     // common phone misspellings of the same filler
-    'were', 'wher', 'whr', 'wat', 'whats', 'wats', 'pls', 'plz', 'u', 'any', 'there'];
+    'were', 'wher', 'whr', 'wat', 'whats', 'wats', 'pls', 'plz', 'u', 'any', 'there',
+    // everyday conversation around the place ("no, I want to visit the ...")
+    'no', 'not', 'yes', 'yeah', 'ok', 'okay', 'oh', 'sorry', 'actually', 'im', 'id', 'like', 'would', 'wanna',
+    'visit', 'see', 'show', 'look', 'looking', 'search', 'locate', 'take', 'bring', 'going', 'goes', 'now',
+    'just', 'then', 'also', 'and', 'or', 'it', 'this', 'that', 'with', 'from', 'here', 'you', 'your', 'we',
+    'us', 'our', 'use', 'should', 'will', 'have', 'ha', 'got', 'tell', 'know', 'about', 'place', 'somewhere',
+    'some', 'one', 'on', 'campus', 'please', 'kindly', 'help', 'mean', 'meant', 'instead', 'again', 'way'];
 
-  function words(text) {
-    var all = norm(text).split(' ').filter(Boolean).map(function (w) {
+  function splitWords(text) {
+    return norm(text).split(' ').filter(Boolean).map(function (w) {
       return w.length > 3 && w.slice(-1) === 's' && w.slice(-2) !== 'ss' ? w.slice(0, -1) : w;
     });
+  }
+
+  /** The words that say something about the place (may be empty). */
+  function keyWords(text) {
+    return splitWords(text).filter(function (w) { return FILLER.indexOf(w) < 0; });
+  }
+
+  function words(text) {
+    var all = splitWords(text);
     var kept = all.filter(function (w) { return FILLER.indexOf(w) < 0; });
     return kept.length ? kept : all;     // never reduce a phrase to nothing
   }
@@ -212,5 +227,5 @@
     return d;
   }
 
-  GSL.search = { create: create, placeDetail: placeDetail, _norm: norm, _distance: distance };
+  GSL.search = { create: create, placeDetail: placeDetail, keyWords: keyWords, _norm: norm, _distance: distance };
 }(window.GSL));
