@@ -22,6 +22,14 @@
 .chat-close:hover{background:rgba(0,0,0,.06)}
 .chat-close svg{width:100%; height:100%}
 
+.chat-speak{width:32px; height:32px; padding:6px; border:1px solid transparent; border-radius:50%; background:transparent; color:var(--muted); cursor:pointer}
+.chat-speak[hidden]{display:none}
+.chat-speak svg{width:100%; height:100%}
+.chat-speak .wave{opacity:.35}
+.chat-speak.on{color:var(--green); border-color:var(--green); background:#fff}
+.chat-speak.on .wave{opacity:1}
+.chat-speak:hover{background:rgba(0,0,0,.06)}
+
 .chat-log{flex:1; overflow:auto; padding:14px; display:flex; flex-direction:column; gap:10px}
 .chat-msg{max-width:92%; padding:9px 12px; border-radius:12px; font-size:.93rem; line-height:1.45}
 .chat-msg.me{align-self:flex-end; background:var(--green); color:#fff; border-bottom-right-radius:4px}
@@ -40,6 +48,12 @@
 .chat-form{display:flex; gap:8px; padding:10px; border-top:1px solid var(--line); background:var(--paper)}
 .chat-form input{flex:1; min-width:0; padding:9px 12px; border:1px solid var(--line); border-radius:99px; font:inherit; background:#fff}
 .chat-form button{padding:9px 16px; border:0; border-radius:99px; background:var(--green); color:#fff; font:inherit; font-weight:600; cursor:pointer}
+.chat-form .chat-mic{flex:none; width:40px; height:40px; padding:9px; background:#fff; color:var(--green); border:1px solid var(--line)}
+.chat-form .chat-mic[hidden]{display:none}
+.chat-form .chat-mic svg{width:100%; height:100%; display:block}
+.chat-form .chat-mic.on{background:#b3261e; border-color:#b3261e; color:#fff; animation:chat-listen 1.2s ease-in-out infinite}
+@keyframes chat-listen{0%,100%{box-shadow:0 0 0 0 rgba(179,38,30,.45)} 50%{box-shadow:0 0 0 7px rgba(179,38,30,0)}}
+@media (prefers-reduced-motion:reduce){.chat-form .chat-mic.on{animation:none}}
 
 @media (max-width:720px){
   .chat-launch{right:12px; bottom:12px; padding:11px 15px}

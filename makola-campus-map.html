@@ -27,6 +27,7 @@
 <script src="assets/js/locate.js" defer></script>
 <script src="assets/js/route.js" defer></script>
 <script src="assets/js/feedback.js" defer></script>
+<script src="assets/js/voice.js" defer></script>
 <script src="assets/js/chat.js" defer></script>
 <script src="assets/js/offline.js" defer></script>
 <script src="assets/js/makola-map.js" defer></script>
@@ -175,6 +176,9 @@
 <section class="chat-panel" id="chatPanel" role="dialog" aria-label="Campus assistant" hidden>
   <div class="chat-head">
     <h2>Ask about the campus</h2>
+    <button type="button" class="chat-speak" aria-pressed="false" aria-label="Read answers aloud" title="Read answers aloud" hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5L6 9H3v6h3l5 4V5z"/><path class="wave" d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>
+    </button>
     <button type="button" class="chat-close" aria-label="Close the assistant">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
     </button>
@@ -182,6 +186,9 @@
   <div class="chat-log" role="log" aria-live="polite"></div>
   <form class="chat-form" autocomplete="off">
     <input type="text" aria-label="Your question" placeholder="e.g. Where do I pay fees?" maxlength="200">
+    <button type="button" class="chat-mic" aria-label="Ask by voice" aria-pressed="false" title="Ask by voice" hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+    </button>
     <button type="submit">Send</button>
   </form>
 </section>

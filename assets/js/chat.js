@@ -65,6 +65,21 @@
     var form = panel.querySelector('form');
     var input = form.querySelector('input');
     var actions = [];            // button handlers, by index, for every reply
+    var voice = GSL.voice || { canSpeak: false, canListen: false };
+    var speakBtn = panel.querySelector('.chat-speak');
+    var micBtn = panel.querySelector('.chat-mic');
+    var voiceTurn = false;       // the question being answered was spoken
+    var stopListening = null;
+
+    function readAloud() { return voice.canSpeak && voice.pref('answers'); }
+
+    /** The words of a reply worth hearing: no buttons, chips or small print. */
+    function spokenText(item) {
+      var copy = item.cloneNode(true);
+      Array.prototype.forEach.call(copy.querySelectorAll('.chat-acts,.chat-chips,.chat-note,.chat-alt'), function (n) { n.remove(); });
+      Array.prototype.forEach.call(copy.querySelectorAll('li'), function (n) { n.textContent = n.textContent + '. '; });
+      return copy.textContent;
+    }
 
     function servicePoint(key) {
       var found = null;
@@ -89,6 +104,7 @@
       item.innerHTML = html;
       log.appendChild(item);
       log.scrollTop = log.scrollHeight;
+      if (who === 'bot' && voice.canSpeak && (voiceTurn || readAloud())) voice.say(spokenText(item));
       return item;
     }
 
@@ -226,11 +242,65 @@
         }).join('') + '</div>' : ''));
     }
 
-    function ask(text) {
+    function ask(text, spoken) {
       text = String(text || '').trim().slice(0, 200);
       if (!text) return;
       add('me', esc(text));
-      answer(text);
+      voiceTurn = !!spoken;
+      try { answer(text); } finally { voiceTurn = false; }
+    }
+
+    // ---- voice: ask by speaking, hear the answers
+
+    var VOICE_TROUBLE = {
+      'not-allowed': 'Microphone access is blocked. Allow it in your browser settings, or type your question.',
+      'service-not-allowed': 'Voice isn&rsquo;t available in this browser. Please type your question.',
+      'audio-capture': 'I couldn&rsquo;t find a microphone. Please type your question.',
+      'no-speech': 'I didn&rsquo;t hear anything. Tap the microphone and try again.',
+      'network': 'Voice needs an internet connection on this phone. Please type your question.',
+      'offline': 'Voice needs an internet connection on this phone. Please type your question.'
+    };
+
+    function setListening(on) {
+      micBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      micBtn.classList.toggle('on', on);
+      micBtn.setAttribute('aria-label', on ? 'Stop listening' : 'Ask by voice');
+      input.placeholder = on ? 'Listening…' : 'e.g. Where do I pay fees?';
+    }
+
+    if (micBtn && voice.canListen) {
+      micBtn.hidden = false;
+      micBtn.addEventListener('click', function () {
+        if (stopListening) { stopListening(); return; }
+        setListening(true);
+        input.value = '';
+        stopListening = voice.listen({
+          onInterim: function (text) { input.value = text; },
+          onFinal: function (text) { input.value = ''; ask(text, true); },
+          onEnd: function () { stopListening = null; setListening(false); },
+          onError: function (code) {
+            stopListening = null; setListening(false);
+            add('bot', VOICE_TROUBLE[code] || 'Voice didn&rsquo;t work just now. Please type your question.');
+          }
+        });
+      });
+    }
+
+    function showSpeak() {
+      var on = readAloud();
+      speakBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      speakBtn.classList.toggle('on', on);
+      speakBtn.title = on ? 'Reading answers aloud (tap to stop)' : 'Read answers aloud';
+    }
+    if (speakBtn && voice.canSpeak) {
+      speakBtn.hidden = false;
+      showSpeak();
+      speakBtn.addEventListener('click', function () {
+        var on = voice.pref('answers', !readAloud());
+        if (!on) voice.quiet();
+        showSpeak();
+        if (on) voice.say('I will read my answers aloud.', { interrupt: true });
+      });
     }
 
     // ---- opening, closing, typing
@@ -241,12 +311,14 @@
       if (!log.children.length) {
         add('bot', 'Hi! I can help you find your way around the Makola campus. What are you looking for?' +
           chips(['Where do I pay fees?', 'Nearest washroom', 'Where am I?', 'Take me to the Dome']) +
-          '<p class="chat-note">Questions I can&rsquo;t answer are saved without any personal details, so we can improve the map.</p>');
+          '<p class="chat-note">Questions I can&rsquo;t answer are saved without any personal details, so we can improve the map.' +
+          (voice.canListen ? ' Spoken questions are turned into text by your browser&rsquo;s speech service.' : '') + '</p>');
       }
       input.focus();
     }
 
     function close() {
+      if (stopListening) stopListening();
       panel.hidden = true;
       o.launcher.setAttribute('aria-expanded', 'false');
     }

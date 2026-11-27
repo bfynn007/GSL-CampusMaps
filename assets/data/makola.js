@@ -8,11 +8,17 @@
  *   rooms  what is inside the building, listed on the details card and indexed
  *          by the search box
  *   also   extra search terms that should find this place
+ *   open   open ground people walk across (parking, seating, the gate, the
+ *          ramp). Anything without it is treated as a building that a route
+ *          line must not cut through.
  *
  * services
  *   Emergency services get their own layer: one button each, their own colour,
  *   and a pointer on every place that service can actually be found. A point
  *   with its own `shape` gets a stronger fill than the building holding it.
+ *   `upstairs: true` marks a point reached only by stairs: "nearest" prefers
+ *   ground-floor points unless the walker is already inside that building,
+ *   and Step-free leaves it out.
  */
 window.GSL = window.GSL || {};
 
@@ -23,6 +29,7 @@ window.GSL.campus = {
   places: {
     'main-entrance': {
       name: 'Main Entrance', near: 'Entrance Construction', pin: [575, 226],
+      open: true,
       shape: '547,194 593,184 616,221 597,244 542,244',
       desc: 'The main campus entrance on the Independence Avenue side. All visitors pass the security checkpoint here.',
       rooms: ['Security Checkpoint at the gate'],
@@ -33,11 +40,13 @@ window.GSL.campus = {
       name: 'Entrance Construction', near: 'Main Entrance', pin: [690, 106],
       shape: '674,44 730,78 720,116 687,131 649,100 650,75',
       desc: 'A smaller ongoing construction site in the upper entrance corner. Access is restricted.',
+      restricted: true,
       also: ['Brown roof', 'Building site']
     },
 
     'shaded-seating-area': {
       name: 'Shaded Seating Area', near: 'Main Entrance', pin: [672, 300],
+      open: true,
       shape: '624,220 656,215 742,287 720,322 678,310 612,250',
       desc: 'Trees and shaded seating close to the entrance, between the car park and the construction area.',
       also: ['Trees', 'Benches', 'Rest area']
@@ -45,6 +54,7 @@ window.GSL.campus = {
 
     'car-park': {
       name: 'Car Park', near: 'Shaded Seating Area', pin: [720, 182],
+      open: true,
       shape: '624,155 641,138 748,139 811,193 798,207 748,231 731,248',
       desc: 'Open parking on the entrance forecourt: the row of bays beside the Shaded Seating Area and the second row on the far side of the low wall, with the driveway between them.',
       also: ['Parking area', 'Parking bays', 'Visitor parking']
@@ -52,6 +62,7 @@ window.GSL.campus = {
 
     'main-car-park': {
       name: 'Main Car Park', near: 'Main Entrance', pin: [549, 444],
+      open: true,
       shape: '318,407 445,270 565,246 644,287 775,382 757,462 686,486 686,560 600,696 486,619 375,516',
       desc: 'General and student parking on the left of the plan. The pedestrian exit leads toward the centre of campus.',
       also: ['Student parking', 'General parking', 'Visitor parking']
@@ -79,13 +90,13 @@ window.GSL.campus = {
       desc: 'The main teaching and library building. This is a working label; the official building name is still to be confirmed.',
       rooms: [
         'HOD Offices, ground floor',
-        'East Wing Washroom, far right end of the ground floor',
+        'East Wing Washroom, far right end of the first floor (stairs)',
         'Part One Classroom, first floor',
         'IT Office (DTI), first floor',
         'General Legal Council (GLC), second floor',
         'Main Library, third floor',
         'Reading Room, third floor',
-        'West Wing Washroom, far left end of every floor',
+        'West Wing Washroom, far left end of the upper floors (stairs)',
         'Walkway to the Administration Block, first floor'
       ],
       also: ['Library', 'Reading room', 'HOD', 'GLC', 'DTI', 'IT office', 'Part one', 'Classroom']
@@ -93,6 +104,7 @@ window.GSL.campus = {
 
     'disability-path': {
       name: 'Disability Access Path', near: 'Library & Academic Block', pin: [833, 438],
+      open: true,
       shape: '806,377 854,378 856,444 808,440',
       desc: 'The step-free route into the Library & Academic Block. The first-floor walkway across to the Administration Block runs above it.',
       also: ['Accessible entrance', 'Wheelchair', 'Ramp', 'Step-free', 'Walkway']
@@ -140,6 +152,7 @@ window.GSL.campus = {
 
     'management-car-park': {
       name: 'Management Car Park', near: 'Administration Block', pin: [713, 637],
+      open: true,
       shape: '693,486 733,486 733,788 693,788',
       desc: 'Reserved parking for management, screened by the planted line behind it.',
       also: ['Reserved parking', 'Staff parking']
@@ -226,12 +239,14 @@ window.GSL.campus = {
         {
           key: 'wc-east', name: 'East Wing Washroom', parent: 'library-block', pin: [1048, 450],
           desc: 'Washroom in the Library & Academic Block.',
-          where: 'Ground floor, at the far right (east) end of the block.'
+          where: 'First floor, at the far right (east) end of the block. Take the stairs inside.',
+          upstairs: true
         },
         {
           key: 'wc-west', name: 'West Wing Washroom', parent: 'library-block', pin: [872, 450],
           desc: 'Washroom in the Library & Academic Block.',
-          where: 'Far left (west) end of the block, one on every floor.'
+          where: 'Far left (west) end of the block, on the upper floors (not the ground floor). Take the stairs inside.',
+          upstairs: true
         }
       ]
     }

@@ -45,7 +45,7 @@ window.GSL.campus.routes = {
     // ---- library block, its ramp and the rear path
     'lib-ramp':      { name: 'Library ramp entrance', xy: [835, 432], kind: 'door', place: 'library-block', serves: ['wc-west', 'disability-path'], step: 'ramp' },
     'ramp-s':        { name: 'Library forecourt', xy: [835, 462], kind: 'junction' },
-    'rear-w':        { name: 'Rear path', xy: [832, 380], kind: 'junction' },
+    'rear-w':        { name: 'Rear path', xy: [800, 380], kind: 'junction' },
     'canteen-door':  { name: 'Canteen', xy: [880, 380], kind: 'door', place: 'canteen' },
     'clinic-door':   { name: 'Campus Clinic', xy: [904, 380], kind: 'door', place: 'canteen', serves: ['clinic'] },
     'wcmain-door':   { name: 'Main Washroom', xy: [1012, 380], kind: 'door', place: 'washroom-stores-block', serves: ['wc-main'] },
@@ -62,7 +62,17 @@ window.GSL.campus.routes = {
     // ---- administration block, fountain and dome
     'admin-door':    { name: 'Administration Block', xy: [895, 560], kind: 'door', place: 'administration-block' },
     'admin-e':       { name: 'Beside the Administration Block', xy: [897, 700], kind: 'junction' },
+    'corr-s':        { name: 'Between the Administration Block and the Dome', xy: [897, 780], kind: 'junction' },
     'admin-wing':    { name: 'Administration Block, long wing', xy: [872, 780], kind: 'door', place: 'administration-block', rooms: ['Finance Unit'] },
+    'admin-se':      { name: 'South end of the corridor', xy: [897, 883], kind: 'junction' },
+
+    // ---- the southern edge and the east side of the Dome
+    'w4':            { name: 'Western path, south end', xy: [762, 885], kind: 'junction' },
+    's-mid':         { name: 'Below the Administration Block', xy: [835, 885], kind: 'junction' },
+    'dome-s':        { name: 'Below the Dome', xy: [1000, 883], kind: 'junction' },
+    'dome-se':       { name: 'Dome, south-east corner', xy: [1095, 878], kind: 'junction' },
+    'dome-e':        { name: 'East of the Dome', xy: [1100, 730], kind: 'junction' },
+    'dome-ne':       { name: 'Dome, north-east corner', xy: [1097, 574], kind: 'junction' },
     'pool-s':        { name: 'South of the pool', xy: [935, 572], kind: 'junction' },
     'fountain-view': { name: 'Justice Fountain', xy: [975, 570], kind: 'door', place: 'justice-fountain' },
     'dome-door':     { name: 'The Dome', xy: [1000, 572], kind: 'door', place: 'the-dome' },
@@ -74,18 +84,34 @@ window.GSL.campus.routes = {
     'w3':            { name: 'Western path', xy: [762, 830], kind: 'junction' },
     'sw':            { name: 'Services path', xy: [668, 830], kind: 'junction' },
     'svc-door':      { name: 'Services Block', xy: [660, 780], kind: 'door', place: 'services-block' },
-    'sss-door':      { name: 'Southern Student Services', xy: [683, 872], kind: 'door', place: 'southern-student-services' }
+    'sss-door':      { name: 'Southern Student Services', xy: [683, 872], kind: 'door', place: 'southern-student-services' },
+
+    // ---- across the Main Car Park and the striped walkway down to the Services Block
+    'mcp-w':         { name: 'Main Car Park, west', xy: [430, 440], kind: 'junction' },
+    'mcp-s':         { name: 'Main Car Park, south', xy: [540, 600], kind: 'junction' },
+    'walk-n':        { name: 'Walkway to the Services Block', xy: [660, 560], kind: 'junction' },
+
+    // ---- round the Services Block and below Southern Student Services
+    'svc-s':         { name: 'Between the Services Block and Student Services', xy: [598, 875], kind: 'junction' },
+    'svc-w':         { name: 'West of the Services Block', xy: [592, 790], kind: 'junction' },
+    'sss-sw':        { name: 'Student Services, south-west', xy: [604, 962], kind: 'junction' },
+    'sss-s':         { name: 'Below Student Services', xy: [683, 965], kind: 'junction' },
+    'sss-se':        { name: 'Student Services, south-east', xy: [762, 962], kind: 'junction' }
   },
 
   edges: [
     ['gate', 'y1'], ['y1', 'seat'], ['seat', 'y2'], ['y1', 'mcp'], ['y2', 'j-cp'], ['j-cp', 'carpark'],
-    ['y2', 'exit'], ['exit', 'ramp-s'], ['ramp-s', 'lib-ramp'], ['lib-ramp', 'rear-w'],
+    ['y2', 'exit'], ['exit', 'ramp-s'], ['ramp-s', 'lib-ramp'], ['exit', 'rear-w'],
     ['ramp-s', 'plaza-w'],
     ['rear-w', 'canteen-door'], ['canteen-door', 'clinic-door'], ['clinic-door', 'wcmain-door'],
     ['wcmain-door', 'rear-e'], ['rear-e', 'wc-east-door'], ['wc-east-door', 'plaza-e'],
     ['plaza-w', 'lib-south'], ['lib-south', 'plaza-m'], ['plaza-m', 'plaza-e'],
     ['plaza-w', 'pool-w'], ['pool-w', 'admin-door'], ['admin-door', 'pool-s'], ['pool-s', 'fountain-view'],
-    ['fountain-view', 'dome-door'], ['admin-door', 'admin-e'], ['admin-e', 'admin-wing'],
+    ['fountain-view', 'dome-door'], ['admin-door', 'admin-e'], ['admin-e', 'corr-s'], ['corr-s', 'admin-wing'],
+    ['corr-s', 'admin-se'], ['w3', 'w4'], ['w4', 's-mid'], ['s-mid', 'admin-se'], ['admin-se', 'dome-s'],
+    ['dome-s', 'dome-se'], ['dome-se', 'dome-e'], ['dome-e', 'dome-ne'], ['dome-ne', 'dome-door'],
+    ['mcp', 'mcp-w'], ['mcp-w', 'mcp-s'], ['mcp', 'walk-n'], ['mcp-s', 'walk-n'], ['walk-n', 'svc-door'],
+    ['sss-door', 'svc-s'], ['svc-s', 'svc-w'], ['svc-s', 'sss-sw'], ['sss-sw', 'sss-s'], ['sss-s', 'sss-se'], ['sss-se', 'w4'],
     ['exit', 'w1'], ['w1', 'mgmt'], ['w1', 'w2'], ['w2', 'w3'], ['w3', 'sw'], ['sw', 'svc-door'], ['sw', 'sss-door']
   ]
 };
