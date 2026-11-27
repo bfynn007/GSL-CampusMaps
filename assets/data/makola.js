@@ -19,6 +19,8 @@
  *   `upstairs: true` marks a point reached only by stairs: "nearest" prefers
  *   ground-floor points unless the walker is already inside that building,
  *   and Step-free leaves it out.
+ *   `indoor: true` marks a ground-floor point inside a teaching block: "nearest"
+ *   still prefers the Main Washroom unless the walker is in or right by that block.
  */
 window.GSL = window.GSL || {};
 
@@ -90,7 +92,7 @@ window.GSL.campus = {
       desc: 'The main teaching and library building. This is a working label; the official building name is still to be confirmed.',
       rooms: [
         'HOD Offices, ground floor',
-        'East Wing Washroom, far right end of the first floor (stairs)',
+        'East Wing Washroom, ground floor, in the third hexagonal section',
         'Part One Classroom, first floor',
         'IT Office (DTI), first floor',
         'General Legal Council (GLC), second floor',
@@ -237,10 +239,10 @@ window.GSL.campus = {
           where: 'Ground floor of the Main Washroom & Stores Block, at the end of the path that runs behind the Library & Academic Block.'
         },
         {
-          key: 'wc-east', name: 'East Wing Washroom', parent: 'library-block', pin: [1048, 450],
+          key: 'wc-east', name: 'East Wing Washroom', parent: 'library-block', pin: [1036, 418],
           desc: 'Washroom in the Library & Academic Block.',
-          where: 'First floor, at the far right (east) end of the block. Take the stairs inside.',
-          upstairs: true
+          where: 'Ground floor, in the third (far right) of the three hexagonal sections of the block.',
+          indoor: true
         },
         {
           key: 'wc-west', name: 'West Wing Washroom', parent: 'library-block', pin: [872, 450],

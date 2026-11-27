@@ -51,7 +51,9 @@ window.GSL.campus.routes = {
     'clinic-door':   { name: 'Campus Clinic', xy: [904, 380], kind: 'door', place: 'canteen', serves: ['clinic'] },
     'wcmain-door':   { name: 'Main Washroom', xy: [1012, 380], kind: 'door', place: 'washroom-stores-block', serves: ['wc-main'] },
     'rear-e':        { name: 'Rear path east end', xy: [1075, 380], kind: 'junction' },
-    'wc-east-door':  { name: 'East Wing Washroom', xy: [1075, 430], kind: 'door', place: 'library-block', serves: ['wc-east'] },
+    'lib-east':      { name: 'East side of the Library & Academic Block', xy: [1075, 430], kind: 'junction' },
+    // East Wing Washroom: ground floor, in the third hexagonal section (confirmed by the school).
+    'wc-east-door':  { name: 'East Wing Washroom', xy: [1036, 471], kind: 'door', place: 'library-block', serves: ['wc-east'] },
 
     // ---- plaza north of the pool
     'plaza-w':       { name: 'Plaza', xy: [880, 474], kind: 'junction' },
@@ -113,8 +115,8 @@ window.GSL.campus.routes = {
     ['y2', 'exit'], ['exit', 'ramp-s'], ['ramp-s', 'lib-ramp'], ['exit', 'rear-w'],
     ['ramp-s', 'plaza-w'],
     ['rear-w', 'canteen-door'], ['canteen-door', 'clinic-door'], ['clinic-door', 'wcmain-door'],
-    ['wcmain-door', 'rear-e'], ['rear-e', 'wc-east-door'], ['wc-east-door', 'plaza-e'],
-    ['plaza-w', 'lib-south'], ['lib-south', 'plaza-m'], ['plaza-m', 'plaza-e'],
+    ['wcmain-door', 'rear-e'], ['rear-e', 'lib-east'], ['lib-east', 'plaza-e'],
+    ['plaza-w', 'lib-south'], ['lib-south', 'plaza-m'], ['plaza-m', 'wc-east-door'], ['wc-east-door', 'plaza-e'],
     ['plaza-w', 'pool-w'], ['pool-w', 'admin-door'], ['admin-door', 'pool-s'], ['pool-s', 'fountain-view'],
     ['fountain-view', 'dome-door'], ['admin-door', 'admin-e'], ['admin-e', 'corr-m'], ['corr-m', 'corr-s'], ['corr-m', 'dome-west'], ['admin-wing', 'corr-m'], ['corr-s', 'admin-wing'],
     ['corr-s', 'admin-se'], ['w3', 'w4'], ['w4', 's-mid'], ['s-mid', 'admin-se'], ['admin-se', 'dome-s'],

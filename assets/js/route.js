@@ -34,6 +34,10 @@
   // outside is sent to a ground-floor washroom unless an upstairs one is
   // clearly closer.
   var UPSTAIRS_EXTRA_M = 40;
+  // A ground-floor point inside a teaching block (`indoor: true`) counts as
+  // this much further away, so visitors are sent to the Main Washroom unless
+  // they are already in, or right beside, that block.
+  var INDOOR_EXTRA_M = 25;
 
   var plan = GSL.campus.plan;
 
@@ -280,35 +284,43 @@
    * @param {string} destination the name to walk to, from the campus data
    */
   function stepsFor(routes, ids, path, destination) {
-    var out = [], run = 0, passing = '';
+    var out = [], run = 0, passing = '', runDir = null;
     out.turns = [];             // { xy, text } where each turn is, for spoken guidance
+    function angleBetween(v1, v2) {
+      // Plan y grows downward, so a positive angle is a turn to the right.
+      return Math.atan2(v1[0] * v2[1] - v1[1] * v2[0], v1[0] * v2[0] + v1[1] * v2[1]) * 180 / Math.PI;
+    }
     for (var i = 1; i < ids.length; i++) {
       var a = path[i - 1], b = path[i];
       run += metres(a, b);
       var last = i === ids.length - 1;
-      var turn = '';
+      var turn = '', verb = 'turn';
+      if (!runDir) runDir = [b[0] - a[0], b[1] - a[1]];
       if (!last) {
         var c = path[i + 1];
         var v1 = [b[0] - a[0], b[1] - a[1]], v2 = [c[0] - b[0], c[1] - b[1]];
-        var angle = Math.atan2(v1[0] * v2[1] - v1[1] * v2[0], v1[0] * v2[0] + v1[1] * v2[1]) * 180 / Math.PI;
-        // Plan y grows downward, so a positive angle is a turn to the right.
+        var angle = angleBetween(v1, v2);
+        var drift = angleBetween(runDir, v2);
         if (Math.abs(angle) >= 35) turn = angle > 0 ? 'right' : 'left';
+        // Several gentle bends that add up to a real change of direction.
+        else if (Math.abs(drift) >= 40) { turn = drift > 0 ? 'right' : 'left'; verb = 'bear'; }
         // A turn a few steps from the start isn't worth a step of its own.
-        if (turn && !out.length && run < 8) turn = '';
+        if (turn && !out.length && run < 8) { turn = ''; runDir = v2; }
         if (!turn) {
           // Walking straight past a building's door: worth naming once ("past the Canteen").
           var node = routes.nodes[ids[i]] || {};
           var name = node.kind === 'door' && node.place && GSL.campus.places[node.place] ? GSL.campus.places[node.place].name : '';
-          if (name && !passing && name !== destination) passing = name;
+          var endPlace = (routes.nodes[ids[ids.length - 1]] || {}).place;
+          if (name && !passing && name !== destination && node.place !== endPlace) passing = name;
           continue;
         }
       }
       var past = passing ? ' past ' + the(passing) : '';
       if (last) { out.push('Walk ' + roundTo5(run) + ' m' + past + ' to ' + the(destination) + '.'); break; }
       var towards = headingFor(routes, ids, i, destination);
-      out.push('Walk ' + roundTo5(run) + ' m' + past + ', then turn ' + turn + ' towards ' + the(towards) + '.');
-      out.turns.push({ xy: b, text: 'Turn ' + turn + ' towards ' + the(towards) + '.' });
-      run = 0; passing = '';
+      out.push('Walk ' + roundTo5(run) + ' m' + past + ', then ' + verb + ' ' + turn + ' towards ' + the(towards) + '.');
+      out.turns.push({ xy: b, text: (verb === 'bear' ? 'Bear ' : 'Turn ') + turn + ' towards ' + the(towards) + '.' });
+      run = 0; passing = ''; runDir = null;
     }
     return out;
   }
@@ -457,12 +469,12 @@
     function stairsCost(door, start) {
       if (!active.target.svcKeys) return 0;
       var point = pointVia(door, active.target.svcKeys);
-      if (!point || !point.upstairs) return 0;
+      if (!point || !(point.upstairs || point.indoor)) return 0;
       var building = places[point.parent];
       var inside = start.live
         ? building && insidePolygon(start.xy, parseShape(building.shape))
         : start.id && routes.nodes[start.id].place === point.parent;
-      return inside ? 0 : UPSTAIRS_EXTRA_M;
+      return inside ? 0 : (point.upstairs ? UPSTAIRS_EXTRA_M : INDOOR_EXTRA_M);
     }
 
     /** The student entrances of the building a point is inside, or null. */
