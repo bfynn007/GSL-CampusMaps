@@ -24,6 +24,7 @@
   .shape{fill:rgba(90,90,90,.12); stroke:rgba(90,90,90,.35); stroke-width:1; pointer-events:none}
   .edge{stroke:#2563eb; stroke-width:4; cursor:pointer}
   .edge.blocked{stroke:#c0392b; stroke-dasharray:8 6}
+  .edge.stairs{stroke:#d97706; stroke-dasharray:2 7}
   .edge.sel{stroke-width:7}
   .node{fill:#fff; stroke:#2563eb; stroke-width:3; cursor:pointer}
   .node.door{fill:#2563eb}
@@ -95,7 +96,7 @@ window.addEventListener('DOMContentLoaded', function () {
     Object.keys(places).forEach(function (id) { svg.appendChild(el('polygon', { class: 'shape', points: places[id].shape })); });
     data.edges.forEach(function (edge, i) {
       var a = data.nodes[edge[0]].xy, b = data.nodes[edge[1]].xy;
-      var line = el('line', { class: 'edge' + (edge[2] && edge[2].blocked ? ' blocked' : '') + (selEdge === i ? ' sel' : ''), x1: a[0], y1: a[1], x2: b[0], y2: b[1] });
+      var line = el('line', { class: 'edge' + (edge[2] && edge[2].blocked ? ' blocked' : '') + (edge[2] && edge[2].stairs ? ' stairs' : '') + (selEdge === i ? ' sel' : ''), x1: a[0], y1: a[1], x2: b[0], y2: b[1] });
       line.addEventListener('click', function (e) { e.stopPropagation(); if (mode === 'select') { selEdge = i; selNode = null; draw(); showProps(); } });
       svg.appendChild(line);
     });
@@ -145,16 +146,20 @@ window.addEventListener('DOMContentLoaded', function () {
   function field(label, html) { return '<label>' + label + '</label>' + html; }
   function showProps() {
     if (selEdge != null && data.edges[selEdge]) {
-      var e = data.edges[selEdge], blocked = !!(e[2] && e[2].blocked);
+      var e = data.edges[selEdge], blocked = !!(e[2] && e[2].blocked), stairs = !!(e[2] && e[2].stairs);
       props.innerHTML = '<b>' + e[0] + ' &harr; ' + e[1] + '</b>' +
         field('Closed to walkers', '<input type="checkbox" id="pBlocked"' + (blocked ? ' checked' : '') + '> blocked (e.g. closed gate)') +
-        field('Note', '<input type="text" id="pNote" value="' + ((e[2] && e[2].note) || '').replace(/"/g, '&quot;') + '">') +
+        field('Steps', '<input type="checkbox" id="pStairs"' + (stairs ? ' checked' : '') + '> has stairs (skipped by Step-free)') +
+        field('Note (shown to walkers when this link is closed)', '<input type="text" id="pNote" value="' + ((e[2] && e[2].note) || '').replace(/"/g, '&quot;') + '">') +
         '<p><button type="button" id="pDel">Delete link</button></p>';
-      props.querySelector('#pBlocked').onchange = props.querySelector('#pNote').oninput = function () {
-        var b = props.querySelector('#pBlocked').checked, n = props.querySelector('#pNote').value;
-        e.length = 2; if (b || n) e[2] = Object.assign(b ? { blocked: true } : {}, n ? { note: n } : {});
-        persist(); draw();
-      };
+      props.querySelectorAll('#pBlocked,#pStairs,#pNote').forEach(function (i) {
+        i.onchange = i.oninput = function () {
+          var b = props.querySelector('#pBlocked').checked, st = props.querySelector('#pStairs').checked, n = props.querySelector('#pNote').value;
+          e.length = 2;
+          if (b || st || n) e[2] = Object.assign(b ? { blocked: true } : {}, st ? { stairs: true } : {}, n ? { note: n } : {});
+          persist(); draw();
+        };
+      });
       props.querySelector('#pDel').onclick = function () { data.edges.splice(selEdge, 1); selEdge = null; persist(); draw(); showProps(); };
       return;
     }
@@ -167,6 +172,7 @@ window.addEventListener('DOMContentLoaded', function () {
       field('Type', '<select id="pKind">' + ['junction', 'door', 'gate'].map(function (k) { return '<option' + (n.kind === k ? ' selected' : '') + '>' + k + '</option>'; }).join('') + '</select>') +
       field('Building this door belongs to', '<select id="pPlace">' + placeOpts + '</select>') +
       field('Also reaches (service point keys, comma separated)', '<input type="text" id="pServes" value="' + (n.serves || []).join(', ') + '">') +
+      field('Students', '<input type="checkbox" id="pStaff"' + (n.staffOnly ? ' checked' : '') + '> staff only: students do not use this door') +
       field('Step', '<select id="pStep">' + ['', 'ramp', 'stairs'].map(function (k) { return '<option value="' + k + '"' + ((n.step || '') === k ? ' selected' : '') + '>' + (k || 'unknown') + '</option>'; }).join('') + '</select>') +
       '<p><button type="button" id="pDel">Delete point</button></p>';
     function apply() {
@@ -176,6 +182,7 @@ window.addEventListener('DOMContentLoaded', function () {
       var s = props.querySelector('#pServes').value.split(',').map(function (x) { return x.trim(); }).filter(Boolean);
       n.serves = s.length ? s : undefined;
       n.step = props.querySelector('#pStep').value || undefined;
+      n.staffOnly = props.querySelector('#pStaff').checked || undefined;
       persist(); draw();
     }
     props.querySelectorAll('input,select').forEach(function (i) { i.oninput = i.onchange = apply; });

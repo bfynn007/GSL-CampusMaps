@@ -5,6 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Makola Campus Map</title>
 <meta name="description" content="Interactive map of the Ghana School of Law Makola campus, Accra.">
+<meta name="theme-color" content="#1a6152">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="assets/img/icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="GSL Map">
 <link rel="stylesheet" href="assets/css/base.css">
 <link rel="stylesheet" href="assets/css/map.css">
 <link rel="stylesheet" href="assets/css/map-makola.css">
@@ -19,6 +24,7 @@
 <script src="assets/js/search.js" defer></script>
 <script src="assets/js/locate.js" defer></script>
 <script src="assets/js/route.js" defer></script>
+<script src="assets/js/offline.js" defer></script>
 <script src="assets/js/makola-map.js" defer></script>
 </head>
 <body class="campus-makola">
@@ -112,6 +118,8 @@
       <a class="campus-gps" href="https://www.google.com/maps?q=Ghana+School+of+Law,+Makola,+Accra"
          target="_blank" rel="noopener">Locate the campus on Google Map</a>
     </p>
+
+    <p class="install-hint" id="installHint" hidden></p>
 
     <div class="stage">
       <div class="canvas" id="canvas">

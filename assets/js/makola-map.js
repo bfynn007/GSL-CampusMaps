@@ -98,12 +98,13 @@
       return '<li role="none">' +
         '<button type="button" role="option" data-i="' + i + '" data-id="' + esc(row.id) + '"' +
         ' data-room="' + esc(row.kind === 'room' ? row.label : '') + '"' +
-        (row.svc ? ' data-service="' + esc(row.svc.service) + '" data-point="' + esc(row.svc.key) + '"' : '') +
+        (row.svc ? ' data-service="' + esc(row.svc.service) + '" data-point="' + esc(row.svc.key) + '"' +
+          ' data-label="' + esc(row.svc.label || '') + '"' : '') +
         (current ? ' aria-current="true" aria-selected="true"' : ' aria-selected="false"') + '>' +
           '<span class="glyph">' + (row.kind === 'service' ? (row.svc.service === 'clinic' ? GSL.icons.CROSS : GSL.icons.WC)
             : row.kind === 'room' ? GSL.icons.DOOR : GSL.icons.PIN) + '</span>' +
           '<span class="txt"><b>' + esc(row.label) + '</b>' +
-          (row.sub ? '<small>in ' + esc(row.sub) + '</small>' : '') + '</span>' +
+          (row.sub ? '<small>' + (row.kind === 'room' ? 'in ' : '') + esc(row.sub) + '</small>' : '') + '</span>' +
         '</button></li>';
     }).join('');
   }
@@ -149,7 +150,7 @@
     var button = event.target.closest('button[data-id]');
     if (!button) return;
     pick(button.dataset.id, button.dataset.room || '',
-      button.dataset.point ? { service: button.dataset.service, key: button.dataset.point } : null);
+      button.dataset.point ? { service: button.dataset.service, key: button.dataset.point, label: button.dataset.label } : null);
   });
 
   /**
@@ -161,7 +162,8 @@
     dropdown.close(false);
     if (svc) {
       if (activeService !== svc.service) setService(svc.service);
-      selectService(svc.key);
+      if (svc.key.indexOf('nearest:') === 0) router.to({ nearestOf: svc.service, label: svc.label });
+      else selectService(svc.key);
       canvas.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       return;
     }

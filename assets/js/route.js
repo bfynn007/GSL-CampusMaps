@@ -68,11 +68,11 @@
    * A fresh graph each time (it is tiny), so closing or reopening a link in
    * the data takes effect on the next route. Links marked blocked are left out.
    */
-  function buildGraph(routes, stepFree) {
+  function buildGraph(routes, stepFree, openAll) {
     var graph = createGraph();
     Object.keys(routes.nodes).forEach(function (id) { graph.addNode(id, routes.nodes[id]); });
     routes.edges.forEach(function (edge) {
-      if (isClosed(edge, stepFree)) return;
+      if (isClosed(edge, stepFree, openAll)) return;
       var a = routes.nodes[edge[0]], b = routes.nodes[edge[1]];
       graph.addLink(edge[0], edge[1], { m: metres(a.xy, b.xy) });
     });
@@ -80,16 +80,16 @@
   }
 
   /** A link walkers can't use: closed, or (in step-free mode) tagged as stairs. */
-  function isClosed(edge, stepFree) {
+  function isClosed(edge, stepFree, openAll) {
     var tag = edge[2] || {};
-    return !!(tag.blocked || (stepFree && tag.stairs));
+    return !!((tag.blocked && !openAll) || (stepFree && tag.stairs));
   }
 
   /** Attach a free point to the network by splitting the nearest link. */
-  function snap(graph, routes, point, id, stepFree) {
+  function snap(graph, routes, point, id, stepFree, openAll) {
     var best = null;
     routes.edges.forEach(function (edge) {
-      if (isClosed(edge, stepFree)) return;
+      if (isClosed(edge, stepFree, openAll)) return;
       var a = routes.nodes[edge[0]].xy, b = routes.nodes[edge[1]].xy;
       var s = project(point, a, b);
       var d = metres(point, s.xy);
@@ -109,13 +109,16 @@
 
   /** The doors that reach a target, from the routes data. */
   function doorsFor(routes, target, stepFree) {
-    var ids = Object.keys(routes.nodes);
+    // Doors students are not meant to use never end a route.
+    var ids = Object.keys(routes.nodes).filter(function (id) { return !routes.nodes[id].staffOnly; });
     var direct = ids.filter(function (id) {
       var n = routes.nodes[id];
-      return (target.svc ? (n.serves || []).indexOf(target.svc) >= 0
-        : n.place === target.place || (n.serves || []).indexOf(target.place) >= 0);
+      var serves = n.serves || [];
+      if (target.svcKeys) return target.svcKeys.some(function (key) { return serves.indexOf(key) >= 0; });
+      return target.svc ? serves.indexOf(target.svc) >= 0
+        : n.place === target.place || serves.indexOf(target.place) >= 0;
     });
-    var found = direct.length || !target.svc ? direct
+    var found = direct.length || target.svcKeys || !target.svc ? direct
       // A service point with no door of its own is reached through its building.
       : ids.filter(function (id) { return routes.nodes[id].place === target.parent; });
     if (!stepFree) return found;
@@ -221,16 +224,20 @@
       return { xy: routes.nodes[startPick].xy, live: false, id: startPick };
     }
 
-    function compute(rerouted) {
-      if (!active) return;
-      lastRun = Date.now();
-      var graph = buildGraph(routes, stepFree);
+    /**
+     * Find the shortest route to the active target.
+     * @param {boolean} openAll  pretend closed links are open (to tell the walker
+     *   what a closure is costing them)
+     * @returns {object|null} { best, start, snapped } or null when there is no route
+     */
+    function solve(openAll) {
+      var graph = buildGraph(routes, stepFree, openAll);
       var start = startPoint();
       var startId = start.id;
       var snapped = null;
 
       if (start.live) {
-        snapped = snap(graph, routes, start.xy, '@start', stepFree);
+        snapped = snap(graph, routes, start.xy, '@start', stepFree, openAll);
         if (snapped) {
           startId = '@start';
         } else {
@@ -240,23 +247,58 @@
         }
       }
 
-      var doors = doorsFor(routes, active.target, stepFree);
-      if (!doors.length) return fail('Directions to ' + esc(active.label) + ' aren&rsquo;t mapped yet.');
-
       var finder = ngraphPath.aStar(graph, { distance: function (a, b, link) { return link.data.m; } });
       var best = null;
-      doors.forEach(function (doorId) {
+      doorsFor(routes, active.target, stepFree).forEach(function (doorId) {
         var found = finder.find(startId, doorId);
         if (!found.length) return;
         found.reverse();                                     // ngraph returns goal-first
         var path = found.map(function (n) { return n.data.xy; });
-        var m = lineLength(path);
+        var m = lineLength(path) + (snapped ? snapped.offMetres : 0);
         if (!best || m < best.m) best = { m: m, path: path, ids: found.map(function (n) { return n.id; }), door: doorId };
       });
-      if (!best) return fail('No ' + (stepFree ? 'step-free ' : 'open ') + 'path to ' + esc(active.label) + ' right now.');
+      return best ? { best: best, start: start, snapped: snapped } : null;
+    }
 
+    /** Notes of the closed links a path would have used, for "avoiding ..." */
+    function closuresOn(ids) {
+      var notes = [];
+      routes.edges.forEach(function (edge) {
+        if (!(edge[2] && edge[2].blocked)) return;
+        for (var i = 1; i < ids.length; i++) {
+          if ((ids[i - 1] === edge[0] && ids[i] === edge[1]) || (ids[i - 1] === edge[1] && ids[i] === edge[0])) {
+            notes.push(edge[2].note || 'a closed path');
+          }
+        }
+      });
+      return notes;
+    }
+
+    function compute(rerouted) {
+      if (!active) return;
+      lastRun = Date.now();
+
+      if (!doorsFor(routes, active.target, stepFree).length) {
+        return fail('Directions to ' + esc(active.label) + ' aren&rsquo;t mapped yet.');
+      }
+      var result = solve(false);
+      if (!result) return fail('No ' + (stepFree ? 'step-free ' : 'open ') + 'path to ' + esc(active.label) + ' right now.');
+
+      var best = result.best, start = result.start, snapped = result.snapped;
       var door = routes.nodes[best.door];
-      var total = best.m + (snapped ? snapped.offMetres : 0);
+      var total = best.m;
+
+      // If a closed link is costing the walker a detour, say so and why.
+      var detour = '';
+      var anyClosed = routes.edges.some(function (edge) { return edge[2] && edge[2].blocked; });
+      if (anyClosed) {
+        var open = solve(true);
+        if (open && open.best.m < total - 5) {
+          var why = closuresOn(open.best.ids);
+          detour = '<span class="r-draft">Avoiding ' + esc(why.length ? why.join(', ') : 'a closed path') +
+            ' (+' + Math.round(total - open.best.m) + ' m).</span>';
+        }
+      }
 
       current = { path: best.path, door: best.door };
       casing.setAttribute('points', pts(best.path));
@@ -268,7 +310,8 @@
       goalRing.setAttribute('cx', end[0]); goalRing.setAttribute('cy', end[1]);
       svg.style.display = '';
 
-      var arrived = start.live && total <= ARRIVED_M;
+      // At the door: close enough with a live fix, or already standing on the picked door.
+      var arrived = total <= ARRIVED_M && (start.live || total < 3);
       var mins = Math.max(1, Math.round(total / WALK_M_PER_MIN));
       var inside = active.room ? '<span class="r-in">' + esc(active.room) + '</span>' : '';
       var entry = door.step === 'ramp' ? ' (step-free)' : stepFree ? ' (step access not confirmed)' : '';
@@ -283,7 +326,7 @@
           '<span class="r-door">Enter by ' + esc(door.name) + entry + '</span>' + inside + steps;
 
       say((rerouted ? '<span class="r-flag">Re-routed</span>' : '') + body +
-        '<span class="r-opts">' + (start.live ? '' : startPicker()) + stepFreeBox() + '</span>' +
+        '<span class="r-opts">' + (start.live ? '' : startPicker()) + stepFreeBox() + '</span>' + detour +
         (start.farAway ? '<span class="r-draft">You&rsquo;re too far from the paths to start from here, so this starts from the door picked above.</span>' : '') +
         (routes.status === 'draft' ? '<span class="r-draft">' + esc(routes.note) + '</span>' : ''));
     }
@@ -295,11 +338,22 @@
 
     /**
      * Ask for directions.
-     * @param {{place?:string, room?:string, svc?:string, parent?:string, label?:string}} request
-     *   a building (optionally one listing in it), or a service point (svc +
-     *   the building it is in as `parent`, and its name as `label`)
+     * @param {{place?:string, room?:string, svc?:string, parent?:string, label?:string, nearestOf?:string}} request
+     *   a building (optionally one listing in it), a service point (svc +
+     *   the building it is in as `parent`, and its name as `label`), or the
+     *   closest of a kind of service (nearestOf: a key of GSL.campus.services)
      */
     function to(request) {
+      if (request.nearestOf) {
+        var group = GSL.campus.services[request.nearestOf];
+        if (!group) return;
+        active = {
+          target: { svcKeys: group.points.map(function (point) { return point.key; }) },
+          label: request.label || 'Nearest ' + group.name.toLowerCase(), room: ''
+        };
+        compute(false);
+        return;
+      }
       var place = request.svc ? request.parent : request.place;
       var info = places[place];
       if (!info) return;

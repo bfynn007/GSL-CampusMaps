@@ -7,13 +7,16 @@
  * it is not part of the deployed site) to move points, add links and mark closures,
  * then paste its export over this file.
  *
- * nodes  id -> { name, xy: [x, y] in plan space, kind, place, serves, step }
+ * nodes  id -> { name, xy: [x, y] in plan space, kind, place, serves, step, staffOnly }
  *   kind    'gate' | 'door' | 'junction'
  *   place   the building this door belongs to (a key of GSL.campus.places)
  *   serves  extra things reached from this door: service-point keys
- *   step    'ramp' | 'stairs' | undefined (not yet known); kept for step-free routes later
- * edges  [from, to] or [from, to, { blocked: true, note }]
- *   a blocked link is ignored when routing (closed gate, works in progress)
+ *   step    'ramp' | 'stairs' | undefined (not yet known); drives the Step-free option
+ *   staffOnly  true = a door students don't use; routes never end there
+ * edges  [from, to] or [from, to, { blocked, stairs, note }]
+ *   blocked  ignored when routing (closed gate, works in progress); `note` is
+ *            shown to walkers when avoiding it costs them a detour
+ *   stairs   skipped by the Step-free option
  *
  * Link lengths are measured in metres through the geo model, so routes are
  * real distances even though the drawing's scale varies across the plan.

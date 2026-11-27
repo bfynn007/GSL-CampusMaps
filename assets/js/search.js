@@ -8,7 +8,8 @@
  * A row is { id, label, sub, kind, svc, score }:
  *   kind 'place'    a building           (label = name, sub = null)
  *   kind 'room'     a listing inside one (label = listing, sub = building name)
- *   kind 'service'  a clinic/washroom point (svc = {service, key}, sub = "in <building>")
+ *   kind 'service'  a clinic/washroom point (svc = {service, key}, sub = "in <building>");
+ *                   key 'nearest:<service>' stands for the closest point of that service
  *
  * Ranking, best first: a student phrase from `ask`, then a name or listing,
  * then an everyday-name alias from `also`. Typos are tolerated (one slip in a
@@ -146,6 +147,15 @@
       return rows;
     }
 
+    /** "Nearest washroom": one result that stands for every point of a service. */
+    function nearestRow(line) {
+      var lead = servicePoints.filter(function (e) { return e.point.key === line.point; })[0] || servicePoints[0];
+      return {
+        id: lead.point.parent, label: line.nearest, sub: 'closest to where you are', kind: 'service',
+        svc: { service: line.service, key: 'nearest:' + line.service, label: line.nearest }, score: 0
+      };
+    }
+
     function idle() {
       return Object.keys(places).map(function (id) { return placeRow(id, 0); });
     }
@@ -168,6 +178,7 @@
         askRows(line).forEach(function (entry) {
           keep(entry.row, 100 + Math.round(best / 10) + (entry.lead ? 1 : 0));
         });
+        if (line.nearest) keep(nearestRow(line), 112 + Math.round(best / 100));
       });
 
       // 2. names and listings, then 3. everyday names

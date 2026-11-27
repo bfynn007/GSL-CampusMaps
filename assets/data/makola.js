@@ -167,7 +167,9 @@ window.GSL.campus = {
    * Each line sends a phrase to a building (and, optionally, one listing in it
    * or a service point). Search tries these first, so "pay fees" lands on the
    * Finance Unit instead of needing to know the word "Finance".
-   * Every target below comes from the places and services in this file; add
+   * `nearest` on a service line adds a "closest to you" result that routes to
+ * whichever point is nearest by walking distance.
+ * Every target below comes from the places and services in this file; add
    * lines as real student questions come in. Nothing is invented here.
    */
   ask: [
@@ -199,7 +201,7 @@ window.GSL.campus = {
     { say: ['park', 'parking', 'car'], place: 'main-car-park' },
     { say: ['fountain', 'statue', 'landmark', 'scales of justice'], place: 'justice-fountain' },
     { say: ['clinic', 'nurse', 'doctor', 'sick', 'first aid', 'medical', 'hospital'], service: 'clinic', point: 'clinic' },
-    { say: ['toilet', 'washroom', 'restroom', 'wc', 'bathroom', 'loo'], service: 'washroom', point: 'wc-main' }
+    { say: ['toilet', 'washroom', 'restroom', 'wc', 'bathroom', 'loo'], service: 'washroom', point: 'wc-main', nearest: 'Nearest washroom' }
   ],
 
   services: {
