@@ -362,9 +362,13 @@
   function headingFor(routes, ids, i, destination) {
     if (i + 1 === ids.length - 1) return destination;
     var next = routes.nodes[ids[i + 1]] || {};
-    if (next.place && GSL.campus.places[next.place]) return GSL.campus.places[next.place].name;
+    // Never "towards" the building the walk started from: they've just left it.
+    var origin = (routes.nodes[ids[0]] || {}).place;
+    var left = origin && GSL.campus.places[origin] ? GSL.campus.places[origin].name : '';
+    if (next.place && GSL.campus.places[next.place] && next.place !== origin) return GSL.campus.places[next.place].name;
     var best = null;
     placePolygons().forEach(function (p) {
+      if (p.name === left) return;
       var d = polygonDistance(next.xy, p.poly) + (p.open ? 60 : 0);
       if (!best || d < best.d) best = { d: d, name: p.name };
     });
@@ -477,17 +481,33 @@
         }
       }
 
+      // Starting from a building picked by name: we don't know which door the
+      // walker is at, so leave by whichever of its entrances gives the shortest walk.
+      var starts = [startId];
+      if (startId !== '@start') {
+        var startPlace = routes.nodes[startId].place;
+        if (startPlace) {
+          starts = Object.keys(routes.nodes).filter(function (n) {
+            var node = routes.nodes[n];
+            return node.place === startPlace && (n === startId || (node.kind === 'door' && !node.staffOnly && !(stepFree && node.step === 'stairs')));
+          });
+        }
+      }
+
       var finder = ngraphPath.aStar(graph, { distance: function (a, b, link) { return link.data.m; } });
       var best = null;
-      doorsFor(routes, active.target, stepFree).forEach(function (doorId) {
-        var found = finder.find(startId, doorId);
-        if (!found.length) return;
-        found.reverse();                                     // ngraph returns goal-first
-        var path = found.map(function (n) { return n.data.xy; });
-        var m = lineLength(path) + (snapped ? snapped.offMetres : 0);
-        var cost = m + stairsCost(routes.nodes[doorId], start);
-        if (!best || cost < best.cost) best = { m: m, cost: cost, path: path, ids: found.map(function (n) { return n.id; }), door: doorId };
+      starts.forEach(function (from) {
+        doorsFor(routes, active.target, stepFree).forEach(function (doorId) {
+          var found = finder.find(from, doorId);
+          if (!found.length) return;
+          found.reverse();                                     // ngraph returns goal-first
+          var path = found.map(function (n) { return n.data.xy; });
+          var m = lineLength(path) + (snapped ? snapped.offMetres : 0);
+          var cost = m + stairsCost(routes.nodes[doorId], start);
+          if (!best || cost < best.cost) best = { m: m, cost: cost, path: path, ids: found.map(function (n) { return n.id; }), door: doorId, from: from };
+        });
       });
+      if (best && !start.live && best.from !== start.id) start = Object.assign({}, start, { id: best.from, xy: routes.nodes[best.from].xy });
       return best ? { best: best, start: start, snapped: snapped } : null;
     }
 
