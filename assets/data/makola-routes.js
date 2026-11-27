@@ -26,7 +26,7 @@ window.GSL.campus = window.GSL.campus || {};
 
 window.GSL.campus.routes = {
   status: 'draft',
-  note: 'Routes follow the school’s plan. Walkways and doors are still being confirmed on site.',
+  note: 'Routes follow the school’s plan. Paths are still being checked on site.',
 
   nodes: {
     // ---- gate and entrance forecourt

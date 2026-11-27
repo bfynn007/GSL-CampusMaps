@@ -114,7 +114,11 @@
     var active = false;
     var last = null;       // latest position: {x, y, accuracyM}, or null when there is no fix
 
-    function say(html) { o.status.innerHTML = html; o.status.hidden = !html; }
+    var lastText = '';
+    function say(html) {
+      o.status.innerHTML = html; o.status.hidden = !html;
+      lastText = o.status.textContent;
+    }
     function hideDot() { svg.style.display = dot.style.display = 'none'; }
 
     function onPosition(lat, lon, accuracyM) {
@@ -205,7 +209,10 @@
       }
     });
 
-    return { start: start, stop: stop, position: function () { return last; } };
+    /** What the status line says right now, in plain text, for the assistant. */
+    function describe() { return { active: active, text: lastText.replace(/\s*Open Google Maps$/, '') }; }
+
+    return { start: start, stop: stop, describe: describe, position: function () { return last; } };
   }
 
   GSL.locate = { init: init, _pointInPolygon: pointInPolygon, _edgeDistance: edgeDistance };

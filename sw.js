@@ -11,7 +11,7 @@
  */
 'use strict';
 
-var VERSION = 'gsl-map-v1';
+var VERSION = 'gsl-map-v2';
 
 var PRECACHE = [
   './makola-campus-map.html',
@@ -20,6 +20,7 @@ var PRECACHE = [
   './assets/css/map.css',
   './assets/css/map-makola.css',
   './assets/css/locate.css',
+  './assets/css/chat.css',
   './assets/js/icons.js',
   './assets/js/map-core.js',
   './assets/js/makola.geo.js',
@@ -27,6 +28,8 @@ var PRECACHE = [
   './assets/js/locate.js',
   './assets/js/route.js',
   './assets/js/offline.js',
+  './assets/js/feedback.js',
+  './assets/js/chat.js',
   './assets/js/makola-map.js',
   './assets/data/makola.js',
   './assets/data/makola-routes.js',
@@ -62,6 +65,7 @@ self.addEventListener('fetch', function (event) {
   if (request.method !== 'GET') return;
   var url = new URL(request.url);
   if (url.origin !== self.location.origin) return;          // never touch other sites
+  if (url.pathname.slice(-6) === '/_miss') return;         // reports go straight to the server, never cached
 
   // Pages: the network when there is one (so updates arrive), else the cache.
   if (request.mode === 'navigate') {

@@ -33,7 +33,9 @@
 
   // Filler in a question ("where is the library?") that says nothing about the place.
   var FILLER = ['where', 'is', 'are', 'the', 'a', 'an', 'to', 'do', 'i', 'can', 'find', 'how', 'get',
-    'go', 'my', 'me', 'for', 'in', 'at', 'of', 'which', 'what', 'near', 'nearest', 'please', 'want', 'need'];
+    'go', 'my', 'me', 'for', 'in', 'at', 'of', 'which', 'what', 'near', 'nearest', 'please', 'want', 'need',
+    // common phone misspellings of the same filler
+    'were', 'wher', 'whr', 'wat', 'whats', 'wats', 'pls', 'plz', 'u', 'any', 'there'];
 
   function words(text) {
     var all = norm(text).split(' ').filter(Boolean).map(function (w) {
@@ -198,5 +200,17 @@
     return { query: query, idle: idle };
   }
 
-  GSL.search = { create: create, _norm: norm, _distance: distance };
+  /**
+   * A listing's position words read as a phrase: "right" -> "on the right",
+   * "centre" -> "in the centre", "top section" -> "in the top section".
+   */
+  function placeDetail(detail) {
+    var d = String(detail || '').trim();
+    if (/^(left|right)$/i.test(d)) return 'on the ' + d.toLowerCase();
+    if (/^(centre|center|middle)$/i.test(d)) return 'in the centre';
+    if (/section$/i.test(d)) return 'in the ' + d.toLowerCase();
+    return d;
+  }
+
+  GSL.search = { create: create, placeDetail: placeDetail, _norm: norm, _distance: distance };
 }(window.GSL));
