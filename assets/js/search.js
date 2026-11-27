@@ -1,0 +1,191 @@
+/**
+ * search.js — finds places for what a student types.
+ *
+ *   var finder = GSL.search.create(GSL.campus);
+ *   finder.idle()        -> every building, for an empty box
+ *   finder.query('pay fees')  -> ranked rows
+ *
+ * A row is { id, label, sub, kind, svc, score }:
+ *   kind 'place'    a building           (label = name, sub = null)
+ *   kind 'room'     a listing inside one (label = listing, sub = building name)
+ *   kind 'service'  a clinic/washroom point (svc = {service, key}, sub = "in <building>")
+ *
+ * Ranking, best first: a student phrase from `ask`, then a name or listing,
+ * then an everyday-name alias from `also`. Typos are tolerated (one slip in a
+ * 4-6 letter word, two in a longer one) and the last word may still be
+ * half-typed.
+ *
+ * Every row comes from the campus data, so a match can only ever be a place
+ * that exists. There is no free-text answer anywhere in here.
+ */
+(function (GSL) {
+  'use strict';
+
+  /** Lower-case, strip accents and punctuation, drop a trailing plural s. */
+  function norm(text) {
+    return String(text).toLowerCase()
+      .normalize('NFD').replace(/[̀-ͯ]/g, '')
+      .replace(/&/g, ' and ')
+      .replace(/[^a-z0-9 ]+/g, ' ')
+      .replace(/\s+/g, ' ').trim();
+  }
+
+  // Filler in a question ("where is the library?") that says nothing about the place.
+  var FILLER = ['where', 'is', 'are', 'the', 'a', 'an', 'to', 'do', 'i', 'can', 'find', 'how', 'get',
+    'go', 'my', 'me', 'for', 'in', 'at', 'of', 'which', 'what', 'near', 'nearest', 'please', 'want', 'need'];
+
+  function words(text) {
+    var all = norm(text).split(' ').filter(Boolean).map(function (w) {
+      return w.length > 3 && w.slice(-1) === 's' && w.slice(-2) !== 'ss' ? w.slice(0, -1) : w;
+    });
+    var kept = all.filter(function (w) { return FILLER.indexOf(w) < 0; });
+    return kept.length ? kept : all;     // never reduce a phrase to nothing
+  }
+
+  /** Edit distance, giving up early once it passes `limit`. */
+  function distance(a, b, limit) {
+    if (Math.abs(a.length - b.length) > limit) return limit + 1;
+    var prev = [], cur = [], i, j;
+    for (j = 0; j <= b.length; j++) prev[j] = j;
+    for (i = 1; i <= a.length; i++) {
+      cur[0] = i;
+      var rowMin = i;
+      for (j = 1; j <= b.length; j++) {
+        cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+        if (cur[j] < rowMin) rowMin = cur[j];
+      }
+      if (rowMin > limit) return limit + 1;
+      var swap = prev; prev = cur; cur = swap;
+    }
+    return prev[b.length];
+  }
+
+  function allowedSlips(word) { return word.length < 4 ? 0 : word.length < 7 ? 1 : 2; }
+
+  /**
+   * How well one typed word matches a candidate's words.
+   * 3 exact, 2 starts-with (needs 2+ letters), about 1 for a typo (1.4 if one slip), 0 no match.
+   */
+  function wordScore(typed, candidateWords, isLast) {
+    var best = 0;
+    for (var i = 0; i < candidateWords.length; i++) {
+      var c = candidateWords[i];
+      if (c === typed) return 3;
+      if (typed.length >= 2 && c.indexOf(typed) === 0 && (isLast || typed.length >= 3)) best = Math.max(best, 2);
+      else if (best < 1.4) {
+        var slips = distance(typed, c, allowedSlips(typed));
+        if (slips <= allowedSlips(typed)) best = Math.max(best, slips <= 1 ? 1.4 : 1);   // closer typo ranks higher
+      }
+    }
+    return best;
+  }
+
+  /** Score a typed phrase against a candidate phrase, 0 (none) to 100. */
+  function phraseScore(typedWords, candidateText) {
+    var cw = words(candidateText);
+    if (!typedWords.length || !cw.length) return 0;
+    var sum = 0;
+    for (var i = 0; i < typedWords.length; i++) {
+      var s = wordScore(typedWords[i], cw, i === typedWords.length - 1);
+      if (!s) return 0;            // every typed word has to land somewhere
+      sum += s;
+    }
+    var average = sum / typedWords.length;       // 1..3
+    var whole = typedWords.join(' ') === cw.join(' ');
+    return whole ? 100 : Math.round(30 + average * 18 + (typedWords.length === cw.length ? 6 : 0));
+  }
+
+  function create(campus) {
+    var places = campus.places;
+    var services = campus.services || {};
+    var ask = campus.ask || [];
+
+    var servicePoints = [];
+    Object.keys(services).forEach(function (service) {
+      services[service].points.forEach(function (point) {
+        servicePoints.push({ service: service, point: point });
+      });
+    });
+
+    function placeRow(id, score) {
+      return { id: id, label: places[id].name, sub: null, kind: 'place', score: score };
+    }
+    function roomRow(id, room, score) {
+      return { id: id, label: room, sub: places[id].name, kind: 'room', score: score };
+    }
+    function serviceRow(entry, score) {
+      return {
+        id: entry.point.parent, label: entry.point.name,
+        sub: 'in ' + places[entry.point.parent].name,
+        kind: 'service', svc: { service: entry.service, key: entry.point.key }, score: score
+      };
+    }
+    function keyOf(row) { return row.kind + '|' + (row.svc ? row.svc.key : row.id + '|' + (row.sub ? row.label : '')); }
+
+    /** Every searchable row with the phrases that should find it. */
+    var candidates = [];
+    Object.keys(places).forEach(function (id) {
+      var place = places[id];
+      candidates.push({ row: placeRow(id, 0), names: [place.name], aliases: place.also || [] });
+      (place.rooms || []).forEach(function (room) {
+        candidates.push({ row: roomRow(id, room, 0), names: [room], aliases: [] });
+      });
+    });
+    servicePoints.forEach(function (entry) {
+      candidates.push({ row: serviceRow(entry, 0), names: [entry.point.name], aliases: [services[entry.service].name] });
+    });
+
+    /** Rows an `ask` line points at; a service line fans out to every point. */
+    function askRows(line) {
+      if (line.service) {
+        return servicePoints.filter(function (e) { return e.service === line.service; })
+          .map(function (e) { return { row: serviceRow(e, 0), lead: e.point.key === line.point }; });
+      }
+      if (!places[line.place]) return [];
+      var rows = [{ row: line.room ? roomRow(line.place, line.room, 0) : placeRow(line.place, 0), lead: true }];
+      return rows;
+    }
+
+    function idle() {
+      return Object.keys(places).map(function (id) { return placeRow(id, 0); });
+    }
+
+    function query(text) {
+      var typed = words(text);
+      if (!typed.length) return idle();
+      var found = {};
+
+      function keep(row, score) {
+        var k = keyOf(row);
+        if (!found[k] || found[k].score < score) { row.score = score; found[k] = row; }
+      }
+
+      // 1. what students say
+      ask.forEach(function (line) {
+        var best = 0;
+        line.say.forEach(function (phrase) { best = Math.max(best, phraseScore(typed, phrase)); });
+        if (!best) return;
+        askRows(line).forEach(function (entry) {
+          keep(entry.row, 100 + Math.round(best / 10) + (entry.lead ? 1 : 0));
+        });
+      });
+
+      // 2. names and listings, then 3. everyday names
+      candidates.forEach(function (c) {
+        var best = 0;
+        c.names.forEach(function (n) { best = Math.max(best, phraseScore(typed, n)); });
+        if (best) { keep(c.row, 60 + Math.round(best / 4)); return; }
+        c.aliases.forEach(function (a) { best = Math.max(best, phraseScore(typed, a)); });
+        if (best) keep(c.row, 30 + Math.round(best / 4));
+      });
+
+      return Object.keys(found).map(function (k) { return found[k]; })
+        .sort(function (a, b) { return b.score - a.score || a.label.length - b.label.length || a.label.localeCompare(b.label); })
+        .slice(0, 12);
+    }
+
+    return { query: query, idle: idle };
+  }
+
+  GSL.search = { create: create, _norm: norm, _distance: distance };
+}(window.GSL));

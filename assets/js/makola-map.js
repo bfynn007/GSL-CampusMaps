@@ -25,6 +25,11 @@
   var badge = document.getElementById('badge');
   var search = document.getElementById('q');
 
+  /** The button on every details card that starts directions. */
+  var DIR_BTN = '<button type="button" class="dir-btn">' +
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<path d="M3 11l18-8-8 18-2-8-8-2z"/></svg>Directions</button>';
+
   var shapeOf = function (id) { return shapes.querySelector('[data-id="' + id + '"]'); };
   // Deliberately document-wide: this also finds pointers in the service layer.
   var pinOf = function (id) { return document.querySelector('.pin[data-id="' + id + '"]'); };
@@ -64,20 +69,9 @@
     });
   });
 
-  // ---- search index: every place, plus every room inside it ------------------
+  // ---- search: GSL.search ranks places, listings and service points ------------
 
-  var index = Object.entries(PLACES).flatMap(function (entry) {
-    var id = entry[0];
-    var place = entry[1];
-    return [{
-      id: id,
-      label: place.name,
-      sub: null,
-      hay: (place.name + ' ' + (place.also || []).join(' ')).toLowerCase()
-    }].concat((place.rooms || []).map(function (room) {
-      return { id: id, label: room, sub: place.name, hay: room.toLowerCase() };
-    }));
-  });
+  var finder = GSL.search.create(GSL.campus);
 
   var selected = null;
   var svcSelected = null;
@@ -90,14 +84,12 @@
   /** Redraw the dropdown list for the current search term. */
   function renderList() {
     var needle = search.value.trim().toLowerCase();
-    rows = needle
-      ? index.filter(function (row) { return row.hay.includes(needle); })
-      : index.filter(function (row) { return !row.sub; });   // buildings only, when idle
+    rows = needle ? finder.query(search.value) : finder.idle();   // buildings only, when idle
     activeRow = -1;
 
     if (!rows.length) {
       list.innerHTML = '<li class="empty"><b>No match for &ldquo;' + esc(search.value.trim()) + '&rdquo;</b>' +
-        'Try a building name, or an office such as Registry or Bookshop.</li>';
+        'Try a building, an office such as Registry or Bookshop, or what you need, like &ldquo;pay fees&rdquo;.</li>';
       return;
     }
 
@@ -105,9 +97,11 @@
       var current = row.id === selected && !row.sub;
       return '<li role="none">' +
         '<button type="button" role="option" data-i="' + i + '" data-id="' + esc(row.id) + '"' +
-        ' data-room="' + esc(row.sub ? row.label : '') + '"' +
+        ' data-room="' + esc(row.kind === 'room' ? row.label : '') + '"' +
+        (row.svc ? ' data-service="' + esc(row.svc.service) + '" data-point="' + esc(row.svc.key) + '"' : '') +
         (current ? ' aria-current="true" aria-selected="true"' : ' aria-selected="false"') + '>' +
-          '<span class="glyph">' + (row.sub ? GSL.icons.DOOR : GSL.icons.PIN) + '</span>' +
+          '<span class="glyph">' + (row.kind === 'service' ? (row.svc.service === 'clinic' ? GSL.icons.CROSS : GSL.icons.WC)
+            : row.kind === 'room' ? GSL.icons.DOOR : GSL.icons.PIN) + '</span>' +
           '<span class="txt"><b>' + esc(row.label) + '</b>' +
           (row.sub ? '<small>in ' + esc(row.sub) + '</small>' : '') + '</span>' +
         '</button></li>';
@@ -147,13 +141,15 @@
     } else if (event.key === 'Enter') {
       event.preventDefault();
       var row = rows[activeRow >= 0 ? activeRow : 0];
-      if (row) pick(row.id, row.sub ? row.label : '');
+      if (row) pick(row.id, row.kind === 'room' ? row.label : '', row.svc);
     }
   });
 
   list.addEventListener('click', function (event) {
     var button = event.target.closest('button[data-id]');
-    if (button) pick(button.dataset.id, button.dataset.room || '');
+    if (!button) return;
+    pick(button.dataset.id, button.dataset.room || '',
+      button.dataset.point ? { service: button.dataset.service, key: button.dataset.point } : null);
   });
 
   /**
@@ -161,8 +157,14 @@
    * card are never on screen together and the map stays readable on small
    * screens.
    */
-  function pick(id, room) {
+  function pick(id, room, svc) {
     dropdown.close(false);
+    if (svc) {
+      if (activeService !== svc.service) setService(svc.service);
+      selectService(svc.key);
+      canvas.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      return;
+    }
     if (activeService) setService(null);
     select(id, room, true);
     canvas.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -223,7 +225,19 @@
             return '<li' + (entry === room ? ' class="match"' : '') + '>' + esc(entry) + '</li>';
           }).join('') +
           '</ul>'
-        : '');
+        : '') +
+      (place.restricted ? '' : DIR_BTN);
+  }
+
+  /** Make the card's Directions button start a route, then get out of the way. */
+  function wireDirections(request) {
+    var button = info.querySelector('.dir-btn');
+    if (!button) return;
+    button.addEventListener('click', function () {
+      router.to(request);
+      clear();
+      canvas.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
   }
 
   /**
@@ -257,6 +271,7 @@
     pin.classList.remove('hot');
 
     info.innerHTML = cardHtml(place, room);
+    wireDirections({ place: id, room: room });
     info.hidden = false;
     map.replayEntrance(info, function () { map.placeCard(canvas, pin, info); });
     info.querySelector('.close').addEventListener('click', function () {
@@ -341,7 +356,8 @@
         (isClinic ? GSL.icons.CROSS : GSL.icons.WC) + esc(SERVICES[point.service].name) + '</span>' +
         '<span class="fact">' + GSL.icons.NEAR + 'In ' + esc(PLACES[point.parent].name) + '</span>' +
       '</div>' +
-      '<p class="where"><b>How to find it</b>' + esc(point.where) + '</p>';
+      '<p class="where"><b>How to find it</b>' + esc(point.where) + '</p>' + DIR_BTN;
+    wireDirections({ svc: key, parent: point.parent, label: point.name });
 
     info.hidden = false;
     map.replayEntrance(info, function () { map.placeCard(canvas, pin, info); });
@@ -386,11 +402,20 @@
 
   // ---- live location (blue dot) ---------------------------------------------
 
-  GSL.locate.init({
-    layer: canvas.querySelector('.layer'),
+  var layer = canvas.querySelector('.layer');
+  var router;     // set just below; onFix only runs after a real fix arrives
+  var locator = GSL.locate.init({
+    layer: layer,
     button: document.getElementById('btnLocate'),
-    status: document.getElementById('locStatus')
+    status: document.getElementById('locStatus'),
+    onFix: function () { router.update(); }
   });
+  router = GSL.route.init({ layer: layer, bar: document.getElementById('routeBar'), locator: locator });
+
+  // A "you are here" code on a door opens the page as ?at=<point id>.
+  var at = new URLSearchParams(location.search).get('at');
+  var atPoint = at && GSL.campus.routes.nodes[at];
+  if (atPoint) locator.placeAt(atPoint.xy[0], atPoint.xy[1], atPoint.name);
 
   map.pauseWhenOffscreen(canvas);
   renderList();

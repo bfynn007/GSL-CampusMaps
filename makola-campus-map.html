@@ -12,8 +12,13 @@
 <script src="assets/js/icons.js" defer></script>
 <script src="assets/js/map-core.js" defer></script>
 <script src="assets/data/makola.js" defer></script>
+<script src="assets/data/makola-routes.js" defer></script>
+<script src="assets/vendor/ngraph.graph.min.js" defer></script>
+<script src="assets/vendor/ngraph.path.min.js" defer></script>
 <script src="assets/js/makola.geo.js" defer></script>
+<script src="assets/js/search.js" defer></script>
 <script src="assets/js/locate.js" defer></script>
+<script src="assets/js/route.js" defer></script>
 <script src="assets/js/makola-map.js" defer></script>
 </head>
 <body class="campus-makola">
@@ -108,8 +113,6 @@
          target="_blank" rel="noopener">Locate the campus on Google Map</a>
     </p>
 
-    <p class="loc-status" id="locStatus" role="status" aria-live="polite" hidden></p>
-
     <div class="stage">
       <div class="canvas" id="canvas">
         <!-- .layer crops the plan's empty margin while keeping every
@@ -137,6 +140,11 @@
             </svg>
             <span class="label">Washrooms</span>
           </button>
+        </div>
+
+        <div class="notes">
+          <p class="loc-status" id="locStatus" role="status" aria-live="polite" hidden></p>
+          <div class="route-bar" id="routeBar" role="status" aria-live="polite" hidden></div>
         </div>
 
         <div class="info" id="info" role="dialog" aria-labelledby="info-title" hidden></div>

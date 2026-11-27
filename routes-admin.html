@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Makola route editor</title>
+<link rel="stylesheet" href="assets/css/base.css">
+<style>
+  body{padding:16px}
+  .layout{display:grid; grid-template-columns:minmax(0,1fr) 340px; gap:16px; align-items:start}
+  @media (max-width:900px){.layout{grid-template-columns:1fr}}
+  .stage{position:relative; background:#fff; border:1px solid var(--line); border-radius:10px; overflow:hidden}
+  .stage img{display:block; width:100%; height:auto; opacity:.8}
+  .stage svg{position:absolute; inset:0; width:100%; height:100%}
+  .modes{display:flex; flex-wrap:wrap; gap:8px; margin:0 0 12px}
+  .modes button,.side button{padding:7px 12px; border:1px solid var(--line); border-radius:99px; background:#fff; font:inherit; cursor:pointer}
+  .modes button[aria-pressed="true"]{background:var(--green); color:#fff; border-color:var(--green)}
+  .side{background:#fff; border:1px solid var(--line); border-radius:10px; padding:14px}
+  .side label{display:block; margin:8px 0 2px; font-size:.82rem; color:var(--muted)}
+  .side input[type=text],.side select,.side textarea{width:100%; padding:6px 8px; border:1px solid var(--line); border-radius:6px; font:inherit; box-sizing:border-box}
+  .side textarea{height:180px; font:12px/1.4 ui-monospace,Consolas,monospace}
+  .msg{min-height:1.3em; font-size:.85rem; color:var(--muted)}
+  .shape{fill:rgba(90,90,90,.12); stroke:rgba(90,90,90,.35); stroke-width:1; pointer-events:none}
+  .edge{stroke:#2563eb; stroke-width:4; cursor:pointer}
+  .edge.blocked{stroke:#c0392b; stroke-dasharray:8 6}
+  .edge.sel{stroke-width:7}
+  .node{fill:#fff; stroke:#2563eb; stroke-width:3; cursor:pointer}
+  .node.door{fill:#2563eb}
+  .node.gate{fill:#d29433; stroke:#8a5a14}
+  .node.sel{stroke:#000; stroke-width:4}
+  .node.from{stroke:#16a34a; stroke-width:5}
+  .lbl{font:600 13px sans-serif; fill:#111; paint-order:stroke; stroke:#fff; stroke-width:3px; pointer-events:none}
+</style>
+<script src="assets/data/makola.js" defer></script>
+<script src="assets/data/makola-routes.js" defer></script>
+</head>
+<body>
+<h1>Makola route editor</h1>
+<p class="msg" id="msg"></p>
+<div class="modes" role="group" aria-label="Tool">
+  <button type="button" data-mode="select" aria-pressed="true">Select / move</button>
+  <button type="button" data-mode="add" aria-pressed="false">Add point</button>
+  <button type="button" data-mode="link" aria-pressed="false">Link two points</button>
+</div>
+<div class="layout">
+  <div class="stage" id="stage">
+    <img src="assets/img/makola/makola-campus-plan-updated-v4.png" alt="Makola campus plan" draggable="false">
+    <svg id="svg" viewBox="0 0 1512 1036"></svg>
+  </div>
+  <aside class="side">
+    <div id="props"><p class="msg">Click a point or a link to edit it.</p></div>
+    <hr>
+    <label for="out">Data file (copy over <code>assets/data/makola-routes.js</code>)</label>
+    <textarea id="out" readonly></textarea>
+    <p><button type="button" id="copy">Copy</button> <button type="button" id="reset">Discard my edits</button></p>
+  </aside>
+</div>
+
+<script>
+window.addEventListener('DOMContentLoaded', function () {
+  'use strict';
+  var KEY = 'gsl-makola-routes-draft';
+  var NS = 'http://www.w3.org/2000/svg';
+  var svg = document.getElementById('svg');
+  var msg = document.getElementById('msg');
+  var props = document.getElementById('props');
+  var out = document.getElementById('out');
+  var places = GSL.campus.places;
+
+  var data = JSON.parse(JSON.stringify(GSL.campus.routes));
+  try { var saved = localStorage.getItem(KEY); if (saved) data = JSON.parse(saved); } catch (e) {}
+
+  var mode = 'select', selNode = null, selEdge = null, from = null, drag = null;
+
+  function say(t) { msg.textContent = t; }
+  function persist() { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) {} exportText(); }
+  function point(evt) {
+    var p = svg.createSVGPoint(); p.x = evt.clientX; p.y = evt.clientY;
+    var q = p.matrixTransform(svg.getScreenCTM().inverse());
+    return [Math.round(q.x), Math.round(q.y)];
+  }
+  function el(name, attrs, text) {
+    var e = document.createElementNS(NS, name);
+    Object.keys(attrs).forEach(function (k) { e.setAttribute(k, attrs[k]); });
+    if (text) e.textContent = text;
+    return e;
+  }
+  function edgeIndex(a, b) {
+    return data.edges.findIndex(function (e) { return (e[0] === a && e[1] === b) || (e[0] === b && e[1] === a); });
+  }
+
+  function draw() {
+    svg.innerHTML = '';
+    Object.keys(places).forEach(function (id) { svg.appendChild(el('polygon', { class: 'shape', points: places[id].shape })); });
+    data.edges.forEach(function (edge, i) {
+      var a = data.nodes[edge[0]].xy, b = data.nodes[edge[1]].xy;
+      var line = el('line', { class: 'edge' + (edge[2] && edge[2].blocked ? ' blocked' : '') + (selEdge === i ? ' sel' : ''), x1: a[0], y1: a[1], x2: b[0], y2: b[1] });
+      line.addEventListener('click', function (e) { e.stopPropagation(); if (mode === 'select') { selEdge = i; selNode = null; draw(); showProps(); } });
+      svg.appendChild(line);
+    });
+    Object.keys(data.nodes).forEach(function (id) {
+      var n = data.nodes[id];
+      var c = el('circle', { class: 'node ' + n.kind + (selNode === id ? ' sel' : '') + (from === id ? ' from' : ''), cx: n.xy[0], cy: n.xy[1], r: n.kind === 'junction' ? 8 : 11 });
+      c.addEventListener('pointerdown', function (e) { e.stopPropagation(); nodeDown(id, e); });
+      svg.appendChild(c);
+      svg.appendChild(el('text', { class: 'lbl', x: n.xy[0] + 14, y: n.xy[1] - 10 }, n.name));
+    });
+  }
+
+  function nodeDown(id, evt) {
+    if (mode === 'link') {
+      if (!from) { from = id; say('Now click the point to link it to.'); }
+      else if (from !== id) {
+        var i = edgeIndex(from, id);
+        if (i >= 0) { data.edges.splice(i, 1); say('Link removed.'); } else { data.edges.push([from, id]); say('Linked.'); }
+        from = null; persist();
+      } else from = null;
+      draw(); return;
+    }
+    selNode = id; selEdge = null; drag = id; svg.setPointerCapture(evt.pointerId); draw(); showProps();
+  }
+  svg.addEventListener('pointermove', function (e) {
+    if (!drag) return;
+    data.nodes[drag].xy = point(e); draw();
+  });
+  svg.addEventListener('pointerup', function () { if (drag) { drag = null; persist(); showProps(); } });
+  svg.addEventListener('click', function (e) {
+    if (mode === 'add') {
+      var id = 'p' + Date.now().toString(36);
+      data.nodes[id] = { name: 'New point', xy: point(e), kind: 'junction' };
+      selNode = id; persist(); draw(); showProps(); say('Point added. Rename it and set its type on the right.');
+    } else if (mode === 'select' && !drag) { selNode = selEdge = null; draw(); showProps(); }
+  });
+
+  document.querySelectorAll('[data-mode]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      mode = b.dataset.mode; from = null;
+      document.querySelectorAll('[data-mode]').forEach(function (o) { o.setAttribute('aria-pressed', String(o === b)); });
+      say({ select: 'Drag points to move them. Click one to edit.', add: 'Click the plan to add a point.', link: 'Click two points to link them (again to unlink).' }[mode]);
+      draw();
+    });
+  });
+
+  function field(label, html) { return '<label>' + label + '</label>' + html; }
+  function showProps() {
+    if (selEdge != null && data.edges[selEdge]) {
+      var e = data.edges[selEdge], blocked = !!(e[2] && e[2].blocked);
+      props.innerHTML = '<b>' + e[0] + ' &harr; ' + e[1] + '</b>' +
+        field('Closed to walkers', '<input type="checkbox" id="pBlocked"' + (blocked ? ' checked' : '') + '> blocked (e.g. closed gate)') +
+        field('Note', '<input type="text" id="pNote" value="' + ((e[2] && e[2].note) || '').replace(/"/g, '&quot;') + '">') +
+        '<p><button type="button" id="pDel">Delete link</button></p>';
+      props.querySelector('#pBlocked').onchange = props.querySelector('#pNote').oninput = function () {
+        var b = props.querySelector('#pBlocked').checked, n = props.querySelector('#pNote').value;
+        e.length = 2; if (b || n) e[2] = Object.assign(b ? { blocked: true } : {}, n ? { note: n } : {});
+        persist(); draw();
+      };
+      props.querySelector('#pDel').onclick = function () { data.edges.splice(selEdge, 1); selEdge = null; persist(); draw(); showProps(); };
+      return;
+    }
+    var n = selNode && data.nodes[selNode];
+    if (!n) { props.innerHTML = '<p class="msg">Click a point or a link to edit it.</p>'; return; }
+    var placeOpts = '<option value="">(none)</option>' + Object.keys(places).map(function (id) {
+      return '<option value="' + id + '"' + (n.place === id ? ' selected' : '') + '>' + places[id].name + '</option>'; }).join('');
+    props.innerHTML = '<b>' + selNode + '</b>' +
+      field('Name', '<input type="text" id="pName" value="' + n.name.replace(/"/g, '&quot;') + '">') +
+      field('Type', '<select id="pKind">' + ['junction', 'door', 'gate'].map(function (k) { return '<option' + (n.kind === k ? ' selected' : '') + '>' + k + '</option>'; }).join('') + '</select>') +
+      field('Building this door belongs to', '<select id="pPlace">' + placeOpts + '</select>') +
+      field('Also reaches (service point keys, comma separated)', '<input type="text" id="pServes" value="' + (n.serves || []).join(', ') + '">') +
+      field('Step', '<select id="pStep">' + ['', 'ramp', 'stairs'].map(function (k) { return '<option value="' + k + '"' + ((n.step || '') === k ? ' selected' : '') + '>' + (k || 'unknown') + '</option>'; }).join('') + '</select>') +
+      field('Printed code', '<input type="checkbox" id="pQr"' + (n.qr ? ' checked' : '') + '> give this door a &ldquo;you are here&rdquo; code') +
+      '<p><button type="button" id="pDel">Delete point</button></p>';
+    function apply() {
+      n.name = props.querySelector('#pName').value || 'Point';
+      n.kind = props.querySelector('#pKind').value;
+      n.place = props.querySelector('#pPlace').value || undefined;
+      var s = props.querySelector('#pServes').value.split(',').map(function (x) { return x.trim(); }).filter(Boolean);
+      n.serves = s.length ? s : undefined;
+      n.step = props.querySelector('#pStep').value || undefined;
+      n.qr = props.querySelector('#pQr').checked || undefined;
+      persist(); draw();
+    }
+    props.querySelectorAll('input,select').forEach(function (i) { i.oninput = i.onchange = apply; });
+    props.querySelector('#pDel').onclick = function () {
+      delete data.nodes[selNode];
+      data.edges = data.edges.filter(function (e) { return e[0] !== selNode && e[1] !== selNode; });
+      selNode = null; persist(); draw(); showProps();
+    };
+  }
+
+  function exportText() {
+    var lines = Object.keys(data.nodes).map(function (id) { return '    ' + JSON.stringify(id) + ': ' + JSON.stringify(data.nodes[id]); });
+    var edges = data.edges.map(function (e) { return JSON.stringify(e); });
+    var nl = '\n';
+    out.value = ['window.GSL = window.GSL || {};', 'window.GSL.campus = window.GSL.campus || {};', '',
+      'window.GSL.campus.routes = {',
+      '  status: ' + JSON.stringify(data.status) + ',',
+      '  note: ' + JSON.stringify(data.note) + ',', '',
+      '  nodes: {', lines.join(',' + nl), '  },', '',
+      '  edges: [', '    ' + edges.join(',' + nl + '    '), '  ]', '};', ''].join(nl);
+  }
+
+  document.getElementById('copy').onclick = function () { out.select(); document.execCommand('copy'); say('Copied. Paste it over assets/data/makola-routes.js and commit.'); };
+  document.getElementById('reset').onclick = function () { try { localStorage.removeItem(KEY); } catch (e) {} location.reload(); };
+
+  say('Drag points to move them. Click one to edit. Your edits are kept in this browser until you copy them out.');
+  exportText(); draw();
+});
+</script>
+</body>
+</html>

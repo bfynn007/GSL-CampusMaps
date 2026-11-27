@@ -117,7 +117,7 @@ window.GSL.campus = {
     },
 
     'justice-fountain': {
-      name: 'Justice Fountain', near: 'Administration Block', pin: [990, 548],
+      name: 'Justice Fountain', near: 'Administration Block', pin: [990, 524],
       shape: '910,490 1047,490 1047,551 910,551',
       desc: "A rectangular pool with a central fountain and a raised scales-of-justice figure. The campus's main landmark.",
       also: ['Pool', 'Scales of justice', 'Water feature', 'Statue']
@@ -161,6 +161,46 @@ window.GSL.campus = {
       also: ['Cafeteria', 'SRC', 'Bookshop', 'Books', 'Student services']
     }
   },
+
+  /**
+   * ask — how students actually phrase what they are looking for.
+   * Each line sends a phrase to a building (and, optionally, one listing in it
+   * or a service point). Search tries these first, so "pay fees" lands on the
+   * Finance Unit instead of needing to know the word "Finance".
+   * Every target below comes from the places and services in this file; add
+   * lines as real student questions come in. Nothing is invented here.
+   */
+  ask: [
+    { say: ['pay fees', 'school fees', 'fees', 'bursar', 'accounts'], place: 'administration-block', room: 'Finance Unit, ground floor, in the long rectangular wing' },
+    { say: ['registry', 'register', 'registration', 'registrar', 'transcript', 'results', 'student records'], place: 'administration-block', room: 'Registry, ground floor' },
+    { say: ['help desk', 'enquiries', 'information desk'], place: 'administration-block', room: 'Help Desk, ground floor' },
+    { say: ['deputy registrar'], place: 'administration-block', room: "Deputy Registrar's Office, ground floor" },
+    { say: ['staff room', 'common room'], place: 'administration-block', room: 'Staff Common Room, ground floor' },
+    { say: ['part 2', 'part two class', 'part two lecture'], place: 'administration-block', room: 'Part Two Classroom, first floor' },
+    { say: ['post call', 'postcall'], place: 'administration-block', room: 'Post Call Classroom, first floor' },
+    { say: ['part 1', 'part one class', 'part one lecture', 'first year'], place: 'library-block', room: 'Part One Classroom, first floor' },
+    { say: ['library', 'books to borrow', 'study', 'reading'], place: 'library-block', room: 'Main Library, third floor' },
+    { say: ['quiet place to read', 'reading room'], place: 'library-block', room: 'Reading Room, third floor' },
+    { say: ['wifi', 'internet', 'it help', 'computer', 'password reset', 'dti'], place: 'library-block', room: 'IT Office (DTI), first floor' },
+    { say: ['hod', 'head of department', 'lecturer office'], place: 'library-block', room: 'HOD Offices, ground floor' },
+    { say: ['glc', 'general legal council', 'legal council'], place: 'library-block', room: 'General Legal Council (GLC), second floor' },
+    { say: ['pre-bar', 'pre bar', 'prebar class', 'big hall', 'lecture hall'], place: 'the-dome' },
+    { say: ['buy books', 'bookshop', 'textbook', 'stationery'], place: 'southern-student-services', room: 'Bookshop, right' },
+    { say: ['src', 'student union', 'student representative'], place: 'southern-student-services', room: 'SRC Secretariat, centre' },
+    { say: ['cafeteria', 'snack', 'cheap food'], place: 'southern-student-services', room: 'Cafeteria, left' },
+    { say: ['eat', 'food', 'lunch', 'breakfast', 'hungry', 'canteen', 'chop bar'], place: 'canteen' },
+    { say: ['print', 'printing', 'photocopy'], place: 'services-block', room: 'Printing Press, top section' },
+    { say: ['transport', 'bus', 'shuttle'], place: 'services-block', room: 'Transport Unit, middle section' },
+    { say: ['works', 'maintenance', 'repair'], place: 'services-block', room: 'Works Department Office, bottom section' },
+    { say: ['procurement', 'purchasing'], place: 'washroom-stores-block', room: 'Procurement Unit, upper floor' },
+    { say: ['stores', 'store room'], place: 'washroom-stores-block', room: 'Stores Unit, upper floor' },
+    { say: ['security', 'gate', 'checkpoint', 'visitor'], place: 'main-entrance' },
+    { say: ['ramp', 'wheelchair', 'step free', 'disabled access', 'lift'], place: 'disability-path' },
+    { say: ['park', 'parking', 'car'], place: 'main-car-park' },
+    { say: ['fountain', 'statue', 'landmark', 'scales of justice'], place: 'justice-fountain' },
+    { say: ['clinic', 'nurse', 'doctor', 'sick', 'first aid', 'medical', 'hospital'], service: 'clinic', point: 'clinic' },
+    { say: ['toilet', 'washroom', 'restroom', 'wc', 'bathroom', 'loo'], service: 'washroom', point: 'wc-main' }
+  ],
 
   services: {
     clinic: {

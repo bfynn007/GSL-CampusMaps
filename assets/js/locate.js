@@ -112,12 +112,14 @@
     var fake = new URLSearchParams(location.search).get('fake');
     var watchId = null;
     var active = false;
+    var last = null;       // latest position: {x, y, accuracyM} or, from a scanned code, {x, y, manual, label}
 
     function say(html) { o.status.innerHTML = html; o.status.hidden = !html; }
     function hideDot() { svg.style.display = dot.style.display = 'none'; }
 
     function onPosition(lat, lon, accuracyM) {
       if (!GSL.geo.inCompound(lat, lon)) {
+        last = null;
         hideDot();
         say('You&rsquo;re not on campus. <a href="' + MAPS_URL + '" target="_blank" rel="noopener">Open Google Maps</a>');
         return;
@@ -132,6 +134,8 @@
       ring.setAttribute('r', radius);
       svg.style.display = dot.style.display = '';
 
+      last = { x: xy[0], y: xy[1], accuracyM: accuracyM };
+
       var weak = accuracyM > WEAK_FIX_M;
       var hit = weak ? null : locateBuilding(places, xy[0], xy[1], radius);
       if (weak) say('Location is rough right now (about ' + Math.round(accuracyM) + ' m). Step into the open for a better fix.');
@@ -142,11 +146,20 @@
       if (o.onFix) o.onFix({ x: xy[0], y: xy[1], accuracyM: accuracyM, building: hit });
     }
 
+    /**
+     * Only a refusal ends tracking. A timeout or a brief loss of signal (walking
+     * into a building) is routine: the browser keeps trying, so the last dot
+     * stays up and the line says what is going on.
+     */
     function onError(err) {
-      stop();
-      say(err.code === 1
-        ? 'Location is blocked. Allow it for this site in your browser settings, then try again.'
-        : 'Couldn&rsquo;t get your location. Check that location is switched on, then try again.');
+      if (err.code === 1) {
+        stop();
+        say('Location is blocked. Allow it for this site in your browser settings, then try again.');
+      } else if (last) {
+        say('Lost the signal for a moment. Showing where you were last seen&hellip;');
+      } else {
+        say('Can&rsquo;t find you yet. Check that location is switched on, or step into the open&hellip;');
+      }
     }
 
     function start() {
@@ -158,7 +171,11 @@
         onPosition(p[0], p[1], p[2] || 10);
         return;
       }
-      if (!navigator.geolocation) { onError({ code: 2 }); return; }
+      if (!navigator.geolocation) {
+        stop();
+        say('This browser can&rsquo;t share your location.');
+        return;
+      }
       watchId = navigator.geolocation.watchPosition(function (pos) {
         onPosition(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy);
       }, onError, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
@@ -169,6 +186,7 @@
       o.button.setAttribute('aria-pressed', 'false');
       if (watchId != null) navigator.geolocation.clearWatch(watchId);
       watchId = null;
+      last = null;
       hideDot();
     }
 
@@ -187,7 +205,21 @@
       }
     });
 
-    return { start: start, stop: stop };
+    /**
+     * Put the dot at a known spot, for a "you are here" code scanned at a door.
+     * No GPS is involved, so there is no accuracy ring.
+     */
+    function placeAt(x, y, label) {
+      if (active) stop();
+      last = { x: x, y: y, manual: true, label: label };
+      dot.style.left = x / plan.width * 100 + '%';
+      dot.style.top = y / plan.height * 100 + '%';
+      dot.style.display = '';
+      svg.style.display = 'none';
+      say('You&rsquo;re at <b>' + label + '</b> (from the code you scanned)');
+    }
+
+    return { start: start, stop: stop, placeAt: placeAt, position: function () { return last; } };
   }
 
   GSL.locate = { init: init, _pointInPolygon: pointInPolygon, _edgeDistance: edgeDistance };
