@@ -63,6 +63,9 @@ window.GSL.campus.routes = {
     // ---- administration block, fountain and dome
     'admin-door':    { name: 'Administration Block', xy: [895, 560], kind: 'door', place: 'administration-block' },
     'admin-e':       { name: 'Beside the Administration Block', xy: [897, 700], kind: 'junction' },
+    'corr-m':        { name: 'Between the Administration Block and the Dome', xy: [897, 730], kind: 'junction' },
+    // Side door in the middle of the Dome's long wall facing the Administration Block (confirmed by the school).
+    'dome-west':     { name: 'The Dome, side door', xy: [921, 730], kind: 'door', place: 'the-dome' },
     'corr-s':        { name: 'Between the Administration Block and the Dome', xy: [897, 780], kind: 'junction' },
     'admin-wing':    { name: 'Administration Block, long wing', xy: [872, 780], kind: 'door', place: 'administration-block', rooms: ['Finance Unit'] },
     'admin-se':      { name: 'South end of the corridor', xy: [897, 883], kind: 'junction' },
@@ -113,7 +116,7 @@ window.GSL.campus.routes = {
     ['wcmain-door', 'rear-e'], ['rear-e', 'wc-east-door'], ['wc-east-door', 'plaza-e'],
     ['plaza-w', 'lib-south'], ['lib-south', 'plaza-m'], ['plaza-m', 'plaza-e'],
     ['plaza-w', 'pool-w'], ['pool-w', 'admin-door'], ['admin-door', 'pool-s'], ['pool-s', 'fountain-view'],
-    ['fountain-view', 'dome-door'], ['admin-door', 'admin-e'], ['admin-e', 'corr-s'], ['corr-s', 'admin-wing'],
+    ['fountain-view', 'dome-door'], ['admin-door', 'admin-e'], ['admin-e', 'corr-m'], ['corr-m', 'corr-s'], ['corr-m', 'dome-west'], ['admin-wing', 'corr-m'], ['corr-s', 'admin-wing'],
     ['corr-s', 'admin-se'], ['w3', 'w4'], ['w4', 's-mid'], ['s-mid', 'admin-se'], ['admin-se', 'dome-s'],
     ['dome-s', 'dome-se'], ['dome-se', 'dome-e'], ['dome-e', 'dome-ne'], ['dome-ne', 'dome-door'],
     ['j-cp', 'canteen-west'], ['canteen-west', 'rear-w'], ['seat', 'j-cp'],
