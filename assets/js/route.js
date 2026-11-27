@@ -250,7 +250,7 @@
     var places = GSL.campus.places;
     polygons = Object.keys(places).filter(function (id) { return !places[id].restricted; }).map(function (id) {
       return {
-        name: places[id].name,
+        name: places[id].name, open: !!places[id].open,
         poly: places[id].shape.trim().split(/\s+/).map(function (pair) { return pair.split(',').map(Number); })
       };
     });
@@ -267,18 +267,6 @@
     return inside ? 0 : best;
   }
 
-  /** The campus place a network point is at or nearest to, by name. */
-  function landmark(routes, id) {
-    var node = routes.nodes[id];
-    if (node.place && GSL.campus.places[node.place]) return GSL.campus.places[node.place].name;
-    var best = null;
-    placePolygons().forEach(function (p) {
-      var d = polygonDistance(node.xy, p.poly);
-      if (!best || d < best.d) best = { d: d, name: p.name };
-    });
-    return best ? best.name : 'the path';
-  }
-
   // ---- step-by-step wording ---------------------------------------------------
 
   function roundTo5(m) { return Math.max(5, Math.round(m / 5) * 5); }
@@ -292,7 +280,7 @@
    * @param {string} destination the name to walk to, from the campus data
    */
   function stepsFor(routes, ids, path, destination) {
-    var out = [], run = 0, lastNamed = '';
+    var out = [], run = 0, passing = '';
     out.turns = [];             // { xy, text } where each turn is, for spoken guidance
     for (var i = 1; i < ids.length; i++) {
       var a = path[i - 1], b = path[i];
@@ -305,20 +293,41 @@
         var angle = Math.atan2(v1[0] * v2[1] - v1[1] * v2[0], v1[0] * v2[0] + v1[1] * v2[1]) * 180 / Math.PI;
         // Plan y grows downward, so a positive angle is a turn to the right.
         if (Math.abs(angle) >= 35) turn = angle > 0 ? 'right' : 'left';
-        else if (run < 8 || (routes.nodes[ids[i]] || {}).kind !== 'door') continue;
+        // A turn a few steps from the start isn't worth a step of its own.
+        if (turn && !out.length && run < 8) turn = '';
+        if (!turn) {
+          // Walking straight past a building's door: worth naming once ("past the Canteen").
+          var node = routes.nodes[ids[i]] || {};
+          var name = node.kind === 'door' && node.place && GSL.campus.places[node.place] ? GSL.campus.places[node.place].name : '';
+          if (name && !passing && name !== destination) passing = name;
+          continue;
+        }
       }
-      if (last) { out.push('Walk ' + roundTo5(run) + ' m to ' + the(destination) + '.'); break; }
-      var near = landmark(routes, ids[i]);
-      if (turn) {
-        out.push('Walk ' + roundTo5(run) + ' m, then turn ' + turn + ' by ' + the(near) + '.');
-        out.turns.push({ xy: b, text: 'Turn ' + turn + ' by ' + the(near) + '.' });
-        run = 0;
-      } else if (near !== lastNamed && near !== destination) {
-        out.push('Keep going past ' + the(near) + '.');
-      }
-      lastNamed = near;
+      var past = passing ? ' past ' + the(passing) : '';
+      if (last) { out.push('Walk ' + roundTo5(run) + ' m' + past + ' to ' + the(destination) + '.'); break; }
+      var towards = headingFor(routes, ids, i, destination);
+      out.push('Walk ' + roundTo5(run) + ' m' + past + ', then turn ' + turn + ' towards ' + the(towards) + '.');
+      out.turns.push({ xy: b, text: 'Turn ' + turn + ' towards ' + the(towards) + '.' });
+      run = 0; passing = '';
     }
     return out;
+  }
+
+  /**
+   * What a walker is heading for after the turn at ids[i]: the destination if
+   * that's the next stop, else the building beside the next stretch (open
+   * ground such as a car park only when no building is close).
+   */
+  function headingFor(routes, ids, i, destination) {
+    if (i + 1 === ids.length - 1) return destination;
+    var next = routes.nodes[ids[i + 1]] || {};
+    if (next.place && GSL.campus.places[next.place]) return GSL.campus.places[next.place].name;
+    var best = null;
+    placePolygons().forEach(function (p) {
+      var d = polygonDistance(next.xy, p.poly) + (p.open ? 60 : 0);
+      if (!best || d < best.d) best = { d: d, name: p.name };
+    });
+    return best ? best.name : destination;
   }
 
   // ---- the controller -------------------------------------------------------

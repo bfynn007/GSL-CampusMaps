@@ -34,7 +34,6 @@ window.GSL.campus.routes = {
   nodes: {
     // ---- gate and entrance forecourt
     'gate':          { name: 'Main Gate', xy: [575, 226], kind: 'gate', place: 'main-entrance' },
-    'y1':            { name: 'Forecourt', xy: [640, 340], kind: 'junction' },
     'seat':          { name: 'Shaded Seating Area', xy: [690, 335], kind: 'door', place: 'shaded-seating-area' },
     'y2':            { name: 'Car park exit', xy: [740, 395], kind: 'junction' },
     'j-cp':          { name: 'Forecourt', xy: [765, 310], kind: 'junction' },
@@ -92,6 +91,7 @@ window.GSL.campus.routes = {
     'mcp-w':         { name: 'Main Car Park, west', xy: [430, 440], kind: 'junction' },
     'mcp-s':         { name: 'Main Car Park, south', xy: [540, 600], kind: 'junction' },
     'walk-n':        { name: 'Walkway to the Services Block', xy: [660, 560], kind: 'junction' },
+    'planter-n':     { name: 'Top of the planted strip', xy: [686, 474], kind: 'junction' },
 
     // ---- round the Services Block and below Southern Student Services
     'svc-s':         { name: 'Between the Services Block and Student Services', xy: [598, 875], kind: 'junction' },
@@ -102,7 +102,11 @@ window.GSL.campus.routes = {
   },
 
   edges: [
-    ['gate', 'y1'], ['y1', 'seat'], ['seat', 'y2'], ['y1', 'mcp'], ['y2', 'j-cp'], ['j-cp', 'carpark'],
+    // Forecourt: open paving, so walkers cut straight across it.
+    ['gate', 'seat'], ['gate', 'mcp'], ['mcp', 'seat'], ['mcp', 'y2'], ['seat', 'y2'], ['y2', 'j-cp'], ['j-cp', 'carpark'],
+    ['y2', 'rear-w'], ['y2', 'mgmt'], ['mcp', 'mgmt'], ['carpark', 'canteen-west'], ['j-cp', 'rear-w'],
+    // Round the top end of the planted strip by the Management Car Park.
+    ['mcp-s', 'planter-n'], ['walk-n', 'planter-n'], ['planter-n', 'mgmt'], ['planter-n', 'mcp'], ['planter-n', 'y2'],
     ['y2', 'exit'], ['exit', 'ramp-s'], ['ramp-s', 'lib-ramp'], ['exit', 'rear-w'],
     ['ramp-s', 'plaza-w'],
     ['rear-w', 'canteen-door'], ['canteen-door', 'clinic-door'], ['clinic-door', 'wcmain-door'],
