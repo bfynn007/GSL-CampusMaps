@@ -556,7 +556,9 @@
         arrived: arrived, rerouted: rerouted, live: start.live, here: start.xy, spoken: spoken,
         metres: Math.round(total), minutes: mins, steps: list, upstairs: !!(point && point.upstairs)
       });
-      return { ok: true, metres: Math.round(total), minutes: mins, destination: destination, spoken: spoken, arrived: arrived, live: start.live };
+      var fromPlace = !start.live && routes.nodes[start.id] && places[routes.nodes[start.id].place];
+      return { ok: true, metres: Math.round(total), minutes: mins, destination: destination, spoken: spoken, arrived: arrived,
+        live: start.live, from: fromPlace ? fromPlace.name : '' };
     }
 
     // ---- spoken guidance (the phone's own text-to-speech, no AI) ---------------
@@ -704,6 +706,16 @@
       current: function () { return current; },
       /** Where to start without a live position: a network point id. */
       startFrom: function (id) { if (routes.nodes[id]) startPick = id; },
+      /** "I'm at the Canteen": start routes there. Returns the place's name, or '' if it has no point. */
+      startAtPlace: function (placeId) {
+        var choice = startChoices.filter(function (c) { return c.place === placeId; })[0];
+        if (!choice) return '';
+        startPick = choice.node;
+        if (active && !(o.locator && o.locator.position())) compute(false);
+        return choice.name;
+      },
+      /** The destination being shown, or null. */
+      showing: function () { return active ? { label: active.label } : null; },
       setStepFree: function (on) { stepFree = !!on; }
     };
   }

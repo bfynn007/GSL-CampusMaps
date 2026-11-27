@@ -224,6 +224,7 @@
     if (/^(left|right)$/i.test(d)) return 'on the ' + d.toLowerCase();
     if (/^(centre|center|middle)$/i.test(d)) return 'in the centre';
     if (/section$/i.test(d)) return 'in the ' + d.toLowerCase();
+    if (/^(ground|first|second|third|upper|top) floor/i.test(d)) return 'on the ' + d.charAt(0).toLowerCase() + d.slice(1);
     return d;
   }
 

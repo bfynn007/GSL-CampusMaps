@@ -47,6 +47,8 @@ window.GSL.campus.routes = {
     'ramp-s':        { name: 'Library forecourt', xy: [835, 462], kind: 'junction' },
     'rear-w':        { name: 'Rear path', xy: [800, 380], kind: 'junction' },
     'canteen-door':  { name: 'Canteen', xy: [880, 380], kind: 'door', place: 'canteen' },
+    // West door, facing the Shaded Seating Area and the car park (confirmed by the school).
+    'canteen-west':  { name: 'Canteen, west door', xy: [845, 300], kind: 'door', place: 'canteen' },
     'clinic-door':   { name: 'Campus Clinic', xy: [904, 380], kind: 'door', place: 'canteen', serves: ['clinic'] },
     'wcmain-door':   { name: 'Main Washroom', xy: [1012, 380], kind: 'door', place: 'washroom-stores-block', serves: ['wc-main'] },
     'rear-e':        { name: 'Rear path east end', xy: [1075, 380], kind: 'junction' },
@@ -110,6 +112,7 @@ window.GSL.campus.routes = {
     ['fountain-view', 'dome-door'], ['admin-door', 'admin-e'], ['admin-e', 'corr-s'], ['corr-s', 'admin-wing'],
     ['corr-s', 'admin-se'], ['w3', 'w4'], ['w4', 's-mid'], ['s-mid', 'admin-se'], ['admin-se', 'dome-s'],
     ['dome-s', 'dome-se'], ['dome-se', 'dome-e'], ['dome-e', 'dome-ne'], ['dome-ne', 'dome-door'],
+    ['j-cp', 'canteen-west'], ['canteen-west', 'rear-w'], ['seat', 'j-cp'],
     ['mcp', 'mcp-w'], ['mcp-w', 'mcp-s'], ['mcp', 'walk-n'], ['mcp-s', 'walk-n'], ['walk-n', 'svc-door'],
     ['sss-door', 'svc-s'], ['svc-s', 'svc-w'], ['svc-s', 'sss-sw'], ['sss-sw', 'sss-s'], ['sss-s', 'sss-se'], ['sss-se', 'w4'],
     ['exit', 'w1'], ['w1', 'mgmt'], ['w1', 'w2'], ['w2', 'w3'], ['w3', 'sw'], ['sw', 'svc-door'], ['sw', 'sss-door']
