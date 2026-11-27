@@ -112,7 +112,7 @@
     var fake = new URLSearchParams(location.search).get('fake');
     var watchId = null;
     var active = false;
-    var last = null;       // latest position: {x, y, accuracyM} or, from a scanned code, {x, y, manual, label}
+    var last = null;       // latest position: {x, y, accuracyM}, or null when there is no fix
 
     function say(html) { o.status.innerHTML = html; o.status.hidden = !html; }
     function hideDot() { svg.style.display = dot.style.display = 'none'; }
@@ -205,21 +205,7 @@
       }
     });
 
-    /**
-     * Put the dot at a known spot, for a "you are here" code scanned at a door.
-     * No GPS is involved, so there is no accuracy ring.
-     */
-    function placeAt(x, y, label) {
-      if (active) stop();
-      last = { x: x, y: y, manual: true, label: label };
-      dot.style.left = x / plan.width * 100 + '%';
-      dot.style.top = y / plan.height * 100 + '%';
-      dot.style.display = '';
-      svg.style.display = 'none';
-      say('You&rsquo;re at <b>' + label + '</b> (from the code you scanned)');
-    }
-
-    return { start: start, stop: stop, placeAt: placeAt, position: function () { return last; } };
+    return { start: start, stop: stop, position: function () { return last; } };
   }
 
   GSL.locate = { init: init, _pointInPolygon: pointInPolygon, _edgeDistance: edgeDistance };

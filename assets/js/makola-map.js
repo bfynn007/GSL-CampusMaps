@@ -412,11 +412,6 @@
   });
   router = GSL.route.init({ layer: layer, bar: document.getElementById('routeBar'), locator: locator });
 
-  // A "you are here" code on a door opens the page as ?at=<point id>.
-  var at = new URLSearchParams(location.search).get('at');
-  var atPoint = at && GSL.campus.routes.nodes[at];
-  if (atPoint) locator.placeAt(atPoint.xy[0], atPoint.xy[1], atPoint.name);
-
   map.pauseWhenOffscreen(canvas);
   renderList();
 }(window.GSL));

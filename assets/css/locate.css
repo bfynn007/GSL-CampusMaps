@@ -68,3 +68,11 @@
   .loc-status{padding-right:10px}
   .route-bar .r-draft,.route-bar .r-from{display:none}
 }
+
+/* ---- route options and steps ---- */
+.route-bar .r-opts{flex-basis:100%; display:flex; flex-wrap:wrap; align-items:center; gap:4px 14px; margin-top:2px}
+.route-bar .r-opt{display:inline-flex; align-items:center; gap:6px; font-size:.85rem; color:var(--ink)}
+.route-bar .r-from-pick{font:inherit; font-size:.85rem; max-width:200px; padding:2px 4px; border:1px solid var(--line); border-radius:6px; background:#fff}
+.route-bar .r-steps{flex-basis:100%}
+.route-bar .r-steps summary{cursor:pointer; color:var(--green); font-weight:600; font-size:.88rem}
+.route-bar .r-steps ol{margin:4px 0 0; padding-left:20px; font-size:.88rem; color:var(--ink); max-height:26vh; overflow:auto}

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Makola route editor</title>
-<link rel="stylesheet" href="assets/css/base.css">
+<link rel="stylesheet" href="../assets/css/base.css">
 <style>
   body{padding:16px}
   .layout{display:grid; grid-template-columns:minmax(0,1fr) 340px; gap:16px; align-items:start}
@@ -32,8 +32,8 @@
   .node.from{stroke:#16a34a; stroke-width:5}
   .lbl{font:600 13px sans-serif; fill:#111; paint-order:stroke; stroke:#fff; stroke-width:3px; pointer-events:none}
 </style>
-<script src="assets/data/makola.js" defer></script>
-<script src="assets/data/makola-routes.js" defer></script>
+<script src="../assets/data/makola.js" defer></script>
+<script src="../assets/data/makola-routes.js" defer></script>
 </head>
 <body>
 <h1>Makola route editor</h1>
@@ -45,7 +45,7 @@
 </div>
 <div class="layout">
   <div class="stage" id="stage">
-    <img src="assets/img/makola/makola-campus-plan-updated-v4.png" alt="Makola campus plan" draggable="false">
+    <img src="../assets/img/makola/makola-campus-plan-updated-v4.png" alt="Makola campus plan" draggable="false">
     <svg id="svg" viewBox="0 0 1512 1036"></svg>
   </div>
   <aside class="side">
@@ -168,7 +168,6 @@ window.addEventListener('DOMContentLoaded', function () {
       field('Building this door belongs to', '<select id="pPlace">' + placeOpts + '</select>') +
       field('Also reaches (service point keys, comma separated)', '<input type="text" id="pServes" value="' + (n.serves || []).join(', ') + '">') +
       field('Step', '<select id="pStep">' + ['', 'ramp', 'stairs'].map(function (k) { return '<option value="' + k + '"' + ((n.step || '') === k ? ' selected' : '') + '>' + (k || 'unknown') + '</option>'; }).join('') + '</select>') +
-      field('Printed code', '<input type="checkbox" id="pQr"' + (n.qr ? ' checked' : '') + '> give this door a &ldquo;you are here&rdquo; code') +
       '<p><button type="button" id="pDel">Delete point</button></p>';
     function apply() {
       n.name = props.querySelector('#pName').value || 'Point';
@@ -177,7 +176,6 @@ window.addEventListener('DOMContentLoaded', function () {
       var s = props.querySelector('#pServes').value.split(',').map(function (x) { return x.trim(); }).filter(Boolean);
       n.serves = s.length ? s : undefined;
       n.step = props.querySelector('#pStep').value || undefined;
-      n.qr = props.querySelector('#pQr').checked || undefined;
       persist(); draw();
     }
     props.querySelectorAll('input,select').forEach(function (i) { i.oninput = i.onchange = apply; });

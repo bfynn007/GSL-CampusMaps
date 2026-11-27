@@ -3,14 +3,14 @@
  *
  * STATUS: DRAFT. Drawn from the plan's building footprints and open space, not
  * walked on site. Which door students really use is still to be confirmed.
- * Use routes-admin.html to move points, add links and mark closures, then
- * paste its export over this file.
+ * Use tools/routes-admin.html (run the site locally and open /tools/routes-admin.html;
+ * it is not part of the deployed site) to move points, add links and mark closures,
+ * then paste its export over this file.
  *
- * nodes  id -> { name, xy: [x, y] in plan space, kind, place, serves, qr, step }
+ * nodes  id -> { name, xy: [x, y] in plan space, kind, place, serves, step }
  *   kind    'gate' | 'door' | 'junction'
  *   place   the building this door belongs to (a key of GSL.campus.places)
  *   serves  extra things reached from this door: service-point keys
- *   qr      true = gets a printable "you are here" code
  *   step    'ramp' | 'stairs' | undefined (not yet known); kept for step-free routes later
  * edges  [from, to] or [from, to, { blocked: true, note }]
  *   a blocked link is ignored when routing (closed gate, works in progress)
@@ -27,7 +27,7 @@ window.GSL.campus.routes = {
 
   nodes: {
     // ---- gate and entrance forecourt
-    'gate':          { name: 'Main Gate', xy: [575, 226], kind: 'gate', place: 'main-entrance', qr: true },
+    'gate':          { name: 'Main Gate', xy: [575, 226], kind: 'gate', place: 'main-entrance' },
     'y1':            { name: 'Forecourt', xy: [640, 340], kind: 'junction' },
     'seat':          { name: 'Shaded Seating Area', xy: [690, 335], kind: 'door', place: 'shaded-seating-area' },
     'y2':            { name: 'Car park exit', xy: [740, 395], kind: 'junction' },
@@ -37,27 +37,27 @@ window.GSL.campus.routes = {
     'exit':          { name: 'Pedestrian exit', xy: [790, 432], kind: 'junction' },
 
     // ---- library block, its ramp and the rear path
-    'lib-ramp':      { name: 'Library ramp entrance', xy: [835, 432], kind: 'door', place: 'library-block', serves: ['wc-west', 'disability-path'], qr: true, step: 'ramp' },
+    'lib-ramp':      { name: 'Library ramp entrance', xy: [835, 432], kind: 'door', place: 'library-block', serves: ['wc-west', 'disability-path'], step: 'ramp' },
     'ramp-s':        { name: 'Library forecourt', xy: [835, 462], kind: 'junction' },
     'rear-w':        { name: 'Rear path', xy: [832, 380], kind: 'junction' },
-    'canteen-door':  { name: 'Canteen', xy: [880, 380], kind: 'door', place: 'canteen', qr: true },
+    'canteen-door':  { name: 'Canteen', xy: [880, 380], kind: 'door', place: 'canteen' },
     'clinic-door':   { name: 'Campus Clinic', xy: [904, 380], kind: 'door', place: 'canteen', serves: ['clinic'] },
-    'wcmain-door':   { name: 'Main Washroom', xy: [1012, 380], kind: 'door', place: 'washroom-stores-block', serves: ['wc-main'], qr: true },
+    'wcmain-door':   { name: 'Main Washroom', xy: [1012, 380], kind: 'door', place: 'washroom-stores-block', serves: ['wc-main'] },
     'rear-e':        { name: 'Rear path east end', xy: [1075, 380], kind: 'junction' },
     'wc-east-door':  { name: 'East Wing Washroom', xy: [1075, 430], kind: 'door', place: 'library-block', serves: ['wc-east'] },
 
     // ---- plaza north of the pool
     'plaza-w':       { name: 'Plaza', xy: [880, 474], kind: 'junction' },
-    'lib-south':     { name: 'Library plaza entrance', xy: [960, 474], kind: 'door', place: 'library-block', qr: true },
+    'lib-south':     { name: 'Library plaza entrance', xy: [960, 474], kind: 'door', place: 'library-block' },
     'plaza-m':       { name: 'Plaza', xy: [1010, 476], kind: 'junction' },
     'plaza-e':       { name: 'Plaza', xy: [1075, 470], kind: 'junction' },
     'pool-w':        { name: 'Beside the pool', xy: [895, 500], kind: 'junction' },
 
     // ---- administration block, fountain and dome
-    'admin-door':    { name: 'Administration Block', xy: [895, 560], kind: 'door', place: 'administration-block', qr: true },
+    'admin-door':    { name: 'Administration Block', xy: [895, 560], kind: 'door', place: 'administration-block' },
     'pool-s':        { name: 'South of the pool', xy: [935, 572], kind: 'junction' },
-    'fountain-view': { name: 'Justice Fountain', xy: [975, 570], kind: 'door', place: 'justice-fountain', qr: true },
-    'dome-door':     { name: 'The Dome', xy: [1000, 572], kind: 'door', place: 'the-dome', qr: true },
+    'fountain-view': { name: 'Justice Fountain', xy: [975, 570], kind: 'door', place: 'justice-fountain' },
+    'dome-door':     { name: 'The Dome', xy: [1000, 572], kind: 'door', place: 'the-dome' },
 
     // ---- western path: management car park, services, southern block
     'w1':            { name: 'Western path', xy: [762, 486], kind: 'junction' },
@@ -65,8 +65,8 @@ window.GSL.campus.routes = {
     'w2':            { name: 'Western path', xy: [762, 650], kind: 'junction' },
     'w3':            { name: 'Western path', xy: [762, 830], kind: 'junction' },
     'sw':            { name: 'Services path', xy: [668, 830], kind: 'junction' },
-    'svc-door':      { name: 'Services Block', xy: [660, 780], kind: 'door', place: 'services-block', qr: true },
-    'sss-door':      { name: 'Southern Student Services', xy: [683, 872], kind: 'door', place: 'southern-student-services', qr: true }
+    'svc-door':      { name: 'Services Block', xy: [660, 780], kind: 'door', place: 'services-block' },
+    'sss-door':      { name: 'Southern Student Services', xy: [683, 872], kind: 'door', place: 'southern-student-services' }
   },
 
   edges: [
