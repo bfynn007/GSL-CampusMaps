@@ -35,6 +35,10 @@
     no: /^(no|nope|nah|no thanks|no thank you|not now|nothing|that'?s all|that is all|i'?m good|im good)$/,
     door: /\b(doors?|entrance|way in|enter|get in|go in|get inside)\b/,
     whereami: /\b(where am i|my location|where i am|am i on campus|which building am i)\b/,
+    // Questions about the location feature itself, in everyday words.
+    location: /\b(location|gps|blue dot|the dot|my dot|locate me|find me|tracking|turned (it )?on|switched (it )?on|not showing|can'?t see me|doesn'?t show)\b|\b(do|should|must) i (just )?(move|walk)\b|\b(have|need) to (move|walk)\b|\bmove (a little|a bit|around)\b/,
+    hours: /\b(open|opens|opening|closes|closing|closed|hours|what time)\b/,   // not "close": "close to"
+    contact: /\b(phone|number|email|e-mail|contact|call|whatsapp)\b/,
     nearest: /\b(nearest|closest)\b/,
     howfar: /\b(how far|how long|distance)\b/,
     directions: /\b(directions?|take me|get to|go to|how do i get|how to get|route|way to|navigate|lead me|walk to|show me the way)\b/
@@ -44,7 +48,9 @@
   var INTENT_WORDS = /\b(directions?|take me|get to|go to|how do i get|how to get|route|the way|way to|navigate|lead me|walk to|show me|how far|how long|is it|distance|nearest|closest|from here|to|please|can you|could you|i want|i need|tell me)\b/g;
 
   function normalise(text) {
-    return String(text).toLowerCase().replace(/[?!.,]+/g, ' ').replace(/\s+/g, ' ').trim();
+    return String(text).toLowerCase().replace(/[?!.,]+/g, ' ').replace(/\s+/g, ' ').trim()
+      // Voice typing repeats itself ("I I don't know how how"): say each word once.
+      .replace(/\b(\w+(?:'\w+)?)(?: \1\b)+/g, '$1');
   }
 
   function intentOf(text) {
@@ -57,7 +63,11 @@
     if (PATTERNS.lost.test(t) && wordCount <= 6) return 'lost';
     // "help" alone is a request for help; "help desk" is a place.
     if (PATTERNS.help.test(t) && !GSL.search.keyWords(t.replace(PATTERNS.help, '')).length) return 'help';
-    if (PATTERNS.whereami.test(t)) return 'whereami';
+    // About location itself, unless it's really a route request ("take me to X from my location").
+    var routeAsk = PATTERNS.directions.test(t) || PATTERNS.nearest.test(t) || PATTERNS.howfar.test(t);
+    if ((PATTERNS.whereami.test(t) || PATTERNS.location.test(t)) && !routeAsk) return 'whereami';
+    if (PATTERNS.contact.test(t)) return 'contact';
+    if (PATTERNS.hours.test(t)) return 'hours';
     if (PATTERNS.arrived.test(t)) return 'arrived';
     if (PATTERNS.at.test(t) && !/\b(where|take|how|directions?|nearest|closest)\b/.test(t)) return 'at';
     if (PATTERNS.ack.test(t)) return 'ack';
@@ -209,6 +219,47 @@
 
     var SUGGEST = ['Washroom', 'Registry', 'Library', 'The Dome', 'Canteen', 'Clinic'];
 
+    /**
+     * "Is my location working? Do I need to move?" — what the location state
+     * means and what to do next, in plain words. `t` is the normalised question.
+     */
+    function locationHelp(t) {
+      var s = o.locator.status ? o.locator.status() : { status: o.locator.describe().active ? 'on-campus' : 'off' };
+      var asksMove = /\b(move|walk|stand|go somewhere)\b/.test(t);
+      var noMove = asksMove ? ' You don&rsquo;t need to walk around.' : '';
+      var whereTo = ' Where would you like to go?' + chips(SUGGEST);
+      switch (s.status) {
+        case 'off':
+          return 'Your location isn&rsquo;t on yet. Tap the button below and allow it when your phone asks.' + locationButton();
+        case 'finding':
+          return 'It&rsquo;s on. I&rsquo;m just waiting for your phone to find you, which can take a few seconds (longer indoors).' + noMove;
+        case 'no-fix':
+          return 'Your phone hasn&rsquo;t found you yet. Check that Location is switched on in your phone&rsquo;s settings, then step outside or near a window.' +
+            (asksMove ? ' No need to walk around.' : '');
+        case 'blocked':
+          return 'Your phone is blocking location for this page. Tap the icon next to the web address, allow Location, then tap My location again.' +
+            '<p class="chat-alt">On iPhone: Settings &rsaquo; Privacy &amp; Security &rsaquo; Location Services &rsaquo; Safari Websites.</p>';
+        case 'unsupported':
+          return 'Sorry, this browser can&rsquo;t share your location. Try opening the map in Chrome or Safari.';
+        case 'off-campus':
+          return 'Thanks, your location is on. Right now your phone puts you outside the Makola campus, so I can&rsquo;t show you on the map yet.' +
+            (asksMove ? ' You don&rsquo;t need to move around: the blue dot appears by itself once you&rsquo;re on campus.'
+                      : ' The blue dot appears by itself once you&rsquo;re on campus.') +
+            '<div class="chat-acts"><a class="chat-act" href="' + esc(s.mapsUrl) + '" target="_blank" rel="noopener">Directions to campus in Google Maps</a></div>';
+        case 'weak':
+          return 'Your location is on, but the signal is weak right now (about ' + s.accuracyM + ' m out), so I can&rsquo;t tell which building you&rsquo;re in.' +
+            ' Step into the open or near a window and it will sharpen.' + (asksMove ? ' No need to walk around.' : '');
+        case 'lost-signal':
+          return 'I lost your signal for a moment, which is normal indoors. The map shows where I last saw you, and it will update by itself.';
+        case 'in':
+          return 'You&rsquo;re in ' + esc(the(s.place)) + '.' + (asksMove ? ' No need to move, I can see you.' : '') + whereTo;
+        case 'near':
+          return 'You&rsquo;re near ' + esc(the(s.place)) + '.' + (asksMove ? ' No need to move, I can see you.' : '') + whereTo;
+        default:
+          return 'You&rsquo;re on campus, between buildings.' + (asksMove ? ' No need to move, I can see you.' : '') + whereTo;
+      }
+    }
+
     /** Small talk and follow-ups. Returns true when handled. */
     function conversation(intent, text) {
       var t = normalise(text);
@@ -222,11 +273,8 @@
         case 'yes':
           if (lastRow) { directions(lastRow); return true; }
           add('bot', 'Sure. What are you looking for?' + chips(SUGGEST)); return true;
-        case 'lost': {
-          var here = o.locator.describe();
-          if (here.active && here.text) { add('bot', 'No worries. ' + esc(here.text) + '. Where do you want to go?' + chips(SUGGEST)); return true; }
-          add('bot', 'No worries. Turn on your location and I&rsquo;ll show you where you are.' + locationButton()); return true;
-        }
+        case 'lost':
+          add('bot', 'No worries. ' + locationHelp(t)); return true;
         case 'arrived':
           if (o.router.showing()) { add('bot', one(['Great, you made it! Anything else?', 'Nice, you&rsquo;re there. Anything else?'])); return true; }
           add('bot', 'Great! Where would you like to go next?' + chips(SUGGEST)); return true;
@@ -260,12 +308,18 @@
     function lookup(text) {
       var words = placeWords(text);
       if (!words) return null;
-      var rows = o.finder.query(words);
+      // "from my location" / "from here" says where to start, not where to go.
+      words = words.replace(/\bfrom (my location|where i am|here)\b/g, ' ').replace(/\s+/g, ' ').trim();
+      if (!words) return null;
       var key = GSL.search.keyWords(words);
+      var rows = o.finder.query(words);
       if (!rows.length && key.length > 1) {
         // Drop words that match nothing on their own ("were", stray letters) and try again.
         var useful = key.filter(function (w) { return o.finder.query(w).length; });
         if (useful.length) rows = o.finder.query(useful.join(' '));
+        // A long sentence where only a word or so matches anything is too
+        // vague to guess from ("my friend said ... the big tree"): ask instead.
+        if (!rows.length && key.length >= 4 && useful.length * 2 < key.length) return null;
         if (!rows.length) {
           // Still nothing together: go with the word that finds the best match on
           // its own ("... the washroom" -> washroom), longer words first on a tie.
@@ -284,6 +338,12 @@
     function noMatch(text) {
       GSL.feedback && GSL.feedback.miss(text, 'chat');
       var what = GSL.search.keyWords(placeWords(text)).join(' ') || text;
+      if (what.split(' ').length >= 4) {
+        // A long question we can't place: ask what they need instead of quoting it back.
+        add('bot', 'Sorry, I didn&rsquo;t quite get that. Are you looking for a place, or do you need help with your location?' +
+          chips(['Find a place', 'Help with my location', 'Nearest washroom']));
+        return;
+      }
       add('bot', one(['Sorry, I don&rsquo;t know &ldquo;' + esc(what) + '&rdquo; yet.',
                       'Sorry, I couldn&rsquo;t find &ldquo;' + esc(what) + '&rdquo; on the campus map.']) +
         ' I can help with buildings, offices, washrooms and the clinic.' +
@@ -306,11 +366,17 @@
           '<li>how far it is (&ldquo;how far is the bookshop?&rdquo;)</li>' +
           '<li>for the nearest washroom</li><li>where you are, once <b>My location</b> is on</li></ul>');
       }
-      if (intent === 'whereami') {
-        var here = o.locator.describe();
-        if (here.active && here.text) return add('bot', esc(here.text) + '.');
-        return add('bot', 'Turn on your location and I&rsquo;ll show you on the map. Then ask me again.' +
-          '<div class="chat-acts">' + button('Turn on My location', function () { o.locator.start(); closeOnSmallScreens(); }, 'go') + '</div>');
+      if (intent === 'whereami') return add('bot', locationHelp(normalise(text)));
+      if (intent === 'contact' || intent === 'hours') {
+        var rest = normalise(text).replace(PATTERNS[intent], ' ');
+        var found = GSL.search.keyWords(placeWords(rest)).length ? lookup(rest) : null;
+        var about = found ? found[0] : lastRow;
+        var name = about ? (about.kind === 'room' ? about.label.split(',')[0] : about.svc ? about.label : places[about.id].name) : '';
+        var missing = intent === 'hours' ? 'opening times' : 'phone numbers or contact details';
+        if (!about) return add('bot', 'Sorry, I don&rsquo;t have ' + missing + ' yet. I can tell you where places are on campus.');
+        add('bot', 'Sorry, I don&rsquo;t have ' + missing + ' for ' + esc(the(name)) + ' yet. Here&rsquo;s where it is: ' +
+          describe(about) + mapButtons(about));
+        return;
       }
 
       if (!GSL.search.keyWords(placeWords(text).replace(/\b(it|there|that|this)\b/g, ' ')).length) {

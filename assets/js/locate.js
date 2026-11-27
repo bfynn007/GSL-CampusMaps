@@ -115,6 +115,10 @@
     var last = null;       // latest position: {x, y, accuracyM}, or null when there is no fix
 
     var lastText = '';
+    // Where things stand, for the assistant to explain in words:
+    // off | finding | blocked | unsupported | no-fix | lost-signal | off-campus | weak | in | near | on-campus
+    var state = { status: 'off', place: '', accuracyM: null };
+    function setState(status, place, accuracyM) { state = { status: status, place: place || '', accuracyM: accuracyM == null ? null : Math.round(accuracyM) }; }
     function say(html) {
       o.status.innerHTML = html; o.status.hidden = !html;
       lastText = o.status.textContent;
@@ -125,6 +129,7 @@
       if (!GSL.geo.inCompound(lat, lon)) {
         last = null;
         hideDot();
+        setState('off-campus', '', accuracyM);
         say('You&rsquo;re not on campus. <a href="' + MAPS_URL + '" target="_blank" rel="noopener">Open Google Maps</a>');
         return;
       }
@@ -142,10 +147,10 @@
 
       var weak = accuracyM > WEAK_FIX_M;
       var hit = weak ? null : locateBuilding(places, xy[0], xy[1], radius);
-      if (weak) say('Location is rough right now (about ' + Math.round(accuracyM) + ' m). Step into the open for a better fix.');
-      else if (hit && hit.certain) say('You&rsquo;re in <b>' + places[hit.id].name + '</b>');
-      else if (hit) say('Near <b>' + places[hit.id].name + '</b>');
-      else say('On campus');
+      if (weak) { setState('weak', '', accuracyM); say('Location is rough right now (about ' + Math.round(accuracyM) + ' m). Step into the open for a better fix.'); }
+      else if (hit && hit.certain) { setState('in', places[hit.id].name, accuracyM); say('You&rsquo;re in <b>' + places[hit.id].name + '</b>'); }
+      else if (hit) { setState('near', places[hit.id].name, accuracyM); say('Near <b>' + places[hit.id].name + '</b>'); }
+      else { setState('on-campus', '', accuracyM); say('On campus'); }
 
       if (o.onFix) o.onFix({ x: xy[0], y: xy[1], accuracyM: accuracyM, building: hit });
     }
@@ -158,10 +163,13 @@
     function onError(err) {
       if (err.code === 1) {
         stop();
+        setState('blocked');
         say('Location is blocked. Allow it for this site in your browser settings, then try again.');
       } else if (last) {
+        setState('lost-signal', state.place, last.accuracyM);
         say('Lost the signal for a moment. Showing where you were last seen&hellip;');
       } else {
+        setState('no-fix');
         say('Can&rsquo;t find you yet. Check that location is switched on, or step into the open&hellip;');
       }
     }
@@ -169,6 +177,7 @@
     function start() {
       active = true;
       o.button.setAttribute('aria-pressed', 'true');
+      setState('finding');
       say('Finding you&hellip;');
       if (fake) {
         var p = fake.split(',').map(parseFloat);
@@ -177,6 +186,7 @@
       }
       if (!navigator.geolocation) {
         stop();
+        setState('unsupported');
         say('This browser can&rsquo;t share your location.');
         return;
       }
@@ -195,7 +205,7 @@
     }
 
     o.button.addEventListener('click', function () {
-      if (active) { stop(); say(''); } else start();
+      if (active) { stop(); setState('off'); say(''); } else start();
     });
 
     // Save battery: stop listening while the tab is hidden, resume on return.
@@ -212,7 +222,11 @@
     /** What the status line says right now, in plain text, for the assistant. */
     function describe() { return { active: active, text: lastText.replace(/\s*Open Google Maps$/, '') }; }
 
-    return { start: start, stop: stop, describe: describe, position: function () { return last; } };
+    return {
+      start: start, stop: stop, describe: describe, position: function () { return last; },
+      /** { status, place, accuracyM, mapsUrl } — see `state` above. */
+      status: function () { return { status: state.status, place: state.place, accuracyM: state.accuracyM, mapsUrl: MAPS_URL }; }
+    };
   }
 
   GSL.locate = { init: init, _pointInPolygon: pointInPolygon, _edgeDistance: edgeDistance };
