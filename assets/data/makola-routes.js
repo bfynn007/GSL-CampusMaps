@@ -20,6 +20,8 @@
  *   blocked  ignored when routing (closed gate, works in progress); `note` is
  *            shown to walkers when avoiding it costs them a detour
  *   stairs   skipped by the Step-free option
+ *   passage  a walkway through a building (its line may cross the outline)
+ *   say      how the steps name a passage ("turn left into <say>")
  *
  * Link lengths are measured in metres through the geo model, so routes are
  * real distances even though the drawing's scale varies across the plan.
@@ -50,8 +52,11 @@ window.GSL.campus.routes = {
     'canteen-west':  { name: 'Canteen, west door', xy: [845, 300], kind: 'door', place: 'canteen' },
     'clinic-door':   { name: 'Campus Clinic', xy: [904, 380], kind: 'door', place: 'canteen', serves: ['clinic'] },
     'wcmain-door':   { name: 'Main Washroom', xy: [1012, 380], kind: 'door', place: 'washroom-stores-block', serves: ['wc-main'] },
-    'rear-e':        { name: 'Rear path east end', xy: [1075, 380], kind: 'junction' },
-    'lib-east':      { name: 'East side of the Library & Academic Block', xy: [1075, 430], kind: 'junction' },
+    // Walkway with stairs through the narrow section between the library's second
+    // and third hexagonal sections, joining the plaza to the rear path (confirmed
+    // by the school). The strip down the block's east side is NOT walkable.
+    'gap-n':         { name: 'Library walkway, rear path end', xy: [997, 381], kind: 'junction' },
+    'gap-s':         { name: 'Library walkway, plaza end', xy: [997, 475], kind: 'junction' },
     // East Wing Washroom: ground floor, in the third hexagonal section (confirmed by the school).
     'wc-east-door':  { name: 'East Wing Washroom', xy: [1036, 471], kind: 'door', place: 'library-block', serves: ['wc-east'] },
 
@@ -114,9 +119,9 @@ window.GSL.campus.routes = {
     ['mcp-s', 'planter-n'], ['walk-n', 'planter-n'], ['planter-n', 'mgmt'], ['planter-n', 'mcp'], ['planter-n', 'y2'],
     ['y2', 'exit'], ['exit', 'ramp-s'], ['ramp-s', 'lib-ramp'], ['exit', 'rear-w'],
     ['ramp-s', 'plaza-w'],
-    ['rear-w', 'canteen-door'], ['canteen-door', 'clinic-door'], ['clinic-door', 'wcmain-door'],
-    ['wcmain-door', 'rear-e'], ['rear-e', 'lib-east'], ['lib-east', 'plaza-e'],
-    ['plaza-w', 'lib-south'], ['lib-south', 'plaza-m'], ['plaza-m', 'wc-east-door'], ['wc-east-door', 'plaza-e'],
+    ['rear-w', 'canteen-door'], ['canteen-door', 'clinic-door'], ['clinic-door', 'gap-n'], ['gap-n', 'wcmain-door'],
+    ['gap-s', 'gap-n', { stairs: true, passage: true, say: 'the walkway between the second and third sections of the Library & Academic Block' }],
+    ['plaza-w', 'lib-south'], ['lib-south', 'gap-s'], ['gap-s', 'plaza-m'], ['plaza-m', 'wc-east-door'], ['wc-east-door', 'plaza-e'],
     ['plaza-w', 'pool-w'], ['pool-w', 'admin-door'], ['admin-door', 'pool-s'], ['pool-s', 'fountain-view'],
     ['fountain-view', 'dome-door'], ['admin-door', 'admin-e'], ['admin-e', 'corr-m'], ['corr-m', 'corr-s'], ['corr-m', 'dome-west'], ['admin-wing', 'corr-m'], ['corr-s', 'admin-wing'],
     ['corr-s', 'admin-se'], ['w3', 'w4'], ['w4', 's-mid'], ['s-mid', 'admin-se'], ['admin-se', 'dome-s'],

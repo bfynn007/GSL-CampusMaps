@@ -37,7 +37,7 @@ Only the Makola page loads any of this; the other campus pages are unchanged.
 **Edit the paths** (they were drawn from the plan and still need walking on site):
 1. Serve the repo locally, for example `python -m http.server 8000`, then open `http://localhost:8000/tools/routes-admin.html`.
 2. Drag points, link them, and mark links as *closed* (with a note students will see) or *stairs*. Mark doors that are *staff only*.
-3. Keep every link on open ground: a link that cuts a building outline draws a line through it. A door that only leads to certain rooms gets `rooms: ['Finance Unit']`; upstairs service points get `upstairs: true` in `makola.js`, and ground-floor ones inside a teaching block get `indoor: true`.
+3. Keep every link on open ground: a link that cuts a building outline draws a line through it. A door that only leads to certain rooms gets `rooms: ['Finance Unit']`; upstairs service points get `upstairs: true` in `makola.js`, and ground-floor ones inside a teaching block get `indoor: true`. A real walkway through a building (the one with stairs between the library's second and third sections) is a link tagged `{ passage: true, stairs: true, say: '…' }`: the building check allows it and the steps name it. The strip down the library's east side is not walkable, so it has no link.
 4. Copy the export over `assets/data/makola-routes.js`. Once the paths have been walked, change `status: 'draft'` to `'checked'` to remove the "still being checked" line.
 
 **GPS offset**: stand at the Justice Fountain or the main gate with a phone and note the reading. If the dot is consistently off by a few metres, put the shift in `offsetMetres` in `makola.geo.js`.

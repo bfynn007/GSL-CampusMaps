@@ -143,6 +143,7 @@
    * nor does a building that contains `a` itself (a walker inside it).
    */
   function crossesBuilding(a, b) {
+    if (onPassage(a, b)) return null;
     var steps = Math.max(2, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 2));
     var list = obstacles();
     var lo = [Math.min(a[0], b[0]), Math.min(a[1], b[1])], hi = [Math.max(a[0], b[0]), Math.max(a[1], b[1])];
@@ -156,6 +157,22 @@
       }
     }
     return null;
+  }
+
+  /**
+   * True when a..b runs along a link tagged `passage` (a walkway through a
+   * building, such as the one between the library's second and third sections).
+   */
+  function onPassage(a, b) {
+    var routes = GSL.campus.routes;
+    return routes.edges.some(function (edge) {
+      if (!edge[2] || !edge[2].passage) return false;
+      var p = routes.nodes[edge[0]].xy, q = routes.nodes[edge[1]].xy;
+      return [a, b].every(function (pt) {
+        var s = project(pt, p, q).xy;
+        return Math.hypot(pt[0] - s[0], pt[1] - s[1]) < 2;
+      });
+    });
   }
 
   /**
@@ -284,7 +301,14 @@
    * @param {string} destination the name to walk to, from the campus data
    */
   function stepsFor(routes, ids, path, destination) {
-    var out = [], run = 0, passing = '', runDir = null;
+    var out = [], run = 0, passing = '', runDir = null, through = null;
+    function passageBetween(x, y) {
+      for (var k = 0; k < routes.edges.length; k++) {
+        var e = routes.edges[k];
+        if (e[2] && e[2].passage && ((e[0] === x && e[1] === y) || (e[0] === y && e[1] === x))) return e[2];
+      }
+      return null;
+    }
     out.turns = [];             // { xy, text } where each turn is, for spoken guidance
     function angleBetween(v1, v2) {
       // Plan y grows downward, so a positive angle is a turn to the right.
@@ -293,6 +317,7 @@
     for (var i = 1; i < ids.length; i++) {
       var a = path[i - 1], b = path[i];
       run += metres(a, b);
+      through = through || passageBetween(ids[i - 1], ids[i]);
       var last = i === ids.length - 1;
       var turn = '', verb = 'turn';
       if (!runDir) runDir = [b[0] - a[0], b[1] - a[1]];
@@ -315,12 +340,16 @@
           continue;
         }
       }
-      var past = passing ? ' past ' + the(passing) : '';
+      var towards = last ? destination : headingFor(routes, ids, i, destination);
+      var past = through ? ' through the walkway' + (through.stairs ? ', using its stairs' : '')
+        : passing && passing !== towards ? ' past ' + the(passing) : '';
       if (last) { out.push('Walk ' + roundTo5(run) + ' m' + past + ' to ' + the(destination) + '.'); break; }
-      var towards = headingFor(routes, ids, i, destination);
-      out.push('Walk ' + roundTo5(run) + ' m' + past + ', then ' + verb + ' ' + turn + ' towards ' + the(towards) + '.');
-      out.turns.push({ xy: b, text: (verb === 'bear' ? 'Bear ' : 'Turn ') + turn + ' towards ' + the(towards) + '.' });
-      run = 0; passing = ''; runDir = null;
+      // Turning into a walkway through a building: name the walkway, not the building.
+      var into = passageBetween(ids[i], ids[i + 1]);
+      var where = into && into.say ? 'into ' + into.say : 'towards ' + the(towards);
+      out.push('Walk ' + roundTo5(run) + ' m' + past + ', then ' + verb + ' ' + turn + ' ' + where + '.');
+      out.turns.push({ xy: b, text: (verb === 'bear' ? 'Bear ' : 'Turn ') + turn + ' ' + where + '.' });
+      run = 0; passing = ''; runDir = null; through = null;
     }
     return out;
   }

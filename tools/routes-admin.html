@@ -155,8 +155,9 @@ window.addEventListener('DOMContentLoaded', function () {
       props.querySelectorAll('#pBlocked,#pStairs,#pNote').forEach(function (i) {
         i.onchange = i.oninput = function () {
           var b = props.querySelector('#pBlocked').checked, st = props.querySelector('#pStairs').checked, n = props.querySelector('#pNote').value;
+          var keep = e[2] && e[2].passage ? { passage: true, say: e[2].say } : {};
           e.length = 2;
-          if (b || st || n) e[2] = Object.assign(b ? { blocked: true } : {}, st ? { stairs: true } : {}, n ? { note: n } : {});
+          if (b || st || n || keep.passage) e[2] = Object.assign(keep, b ? { blocked: true } : {}, st ? { stairs: true } : {}, n ? { note: n } : {});
           persist(); draw();
         };
       });
