@@ -13,6 +13,9 @@
  *   serves  extra things reached from this door: service-point keys
  *   step    'ramp' | 'stairs' | undefined (not yet known); drives the Step-free option
  *   staffOnly  true = a door students don't use; routes never end there
+ *   rooms   listings (the part before the comma, e.g. 'Finance Unit') this
+ *           door is the way in for. Such a door is used only for those
+ *           listings; the rest of the building routes to its other doors.
  * edges  [from, to] or [from, to, { blocked, stairs, note }]
  *   blocked  ignored when routing (closed gate, works in progress); `note` is
  *            shown to walkers when avoiding it costs them a detour
@@ -58,6 +61,8 @@ window.GSL.campus.routes = {
 
     // ---- administration block, fountain and dome
     'admin-door':    { name: 'Administration Block', xy: [895, 560], kind: 'door', place: 'administration-block' },
+    'admin-e':       { name: 'Beside the Administration Block', xy: [897, 700], kind: 'junction' },
+    'admin-wing':    { name: 'Administration Block, long wing', xy: [872, 780], kind: 'door', place: 'administration-block', rooms: ['Finance Unit'] },
     'pool-s':        { name: 'South of the pool', xy: [935, 572], kind: 'junction' },
     'fountain-view': { name: 'Justice Fountain', xy: [975, 570], kind: 'door', place: 'justice-fountain' },
     'dome-door':     { name: 'The Dome', xy: [1000, 572], kind: 'door', place: 'the-dome' },
@@ -80,7 +85,7 @@ window.GSL.campus.routes = {
     ['wcmain-door', 'rear-e'], ['rear-e', 'wc-east-door'], ['wc-east-door', 'plaza-e'],
     ['plaza-w', 'lib-south'], ['lib-south', 'plaza-m'], ['plaza-m', 'plaza-e'],
     ['plaza-w', 'pool-w'], ['pool-w', 'admin-door'], ['admin-door', 'pool-s'], ['pool-s', 'fountain-view'],
-    ['fountain-view', 'dome-door'],
+    ['fountain-view', 'dome-door'], ['admin-door', 'admin-e'], ['admin-e', 'admin-wing'],
     ['exit', 'w1'], ['w1', 'mgmt'], ['w1', 'w2'], ['w2', 'w3'], ['w3', 'sw'], ['sw', 'svc-door'], ['sw', 'sss-door']
   ]
 };

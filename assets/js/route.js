@@ -122,6 +122,13 @@
       return target.svc ? serves.indexOf(target.svc) >= 0
         : n.place === target.place || serves.indexOf(target.place) >= 0;
     });
+    if (target.place && !target.svc) {
+      // A door kept for particular rooms ("Finance Unit") is used for those
+      // rooms only, unless the building has no other way in.
+      var forRoom = direct.filter(function (id) { return (routes.nodes[id].rooms || []).indexOf(target.listing) >= 0; });
+      var general = direct.filter(function (id) { return !routes.nodes[id].rooms; });
+      direct = forRoom.length ? forRoom : general.length ? general : direct;
+    }
     var found = direct.length || target.svcKeys || !target.svc ? direct
       // A service point with no door of its own is reached through its building.
       : ids.filter(function (id) { return routes.nodes[id].place === target.parent; });
@@ -452,7 +459,7 @@
       var comma = request.room ? request.room.indexOf(',') : -1;
       var listing = request.room ? (comma > 0 ? request.room.slice(0, comma) : request.room) : '';
       active = {
-        target: request.svc ? { svc: request.svc, parent: place } : { place: place },
+        target: request.svc ? { svc: request.svc, parent: place } : { place: place, listing: listing },
         label: request.svc ? (request.label || info.name) : (listing ? listing + ' (' + info.name + ')' : info.name),
         room: comma > 0 ? request.room.slice(comma + 1).trim() : '',
         listing: listing,
