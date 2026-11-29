@@ -60,13 +60,24 @@ docker run -d --name gsl-map-test -p 8088:80 gsl-map-test
 ```
 Then open `http://localhost:8088/makola-campus-map.html`. Add `?fake=5.5465785,-0.2053573,4` (lat, lon, accuracy in metres) and press **My location** to pretend you're in the Canteen.
 
+## Caching
+
+`sw.js` fetches code, styles and data from the network first (the cache is only used offline), so a phone
+never runs files from two releases together. An earlier cache-first setup once paired a new `chat.js` with
+an old `map-core.js`, which left the assistant blank. Images are still cache-first.
+
+## Left and right
+
+Positions in the data are given as seen on the map (north is up): "west end (left on the map)". Which side
+something is on as you walk in has not been checked on site.
+
 ## Browser tests
 
 ```
 cd tests
 npm install            # Playwright 1.58.2, matching the Chromium already installed
-npm test               # node makola.e2e.mjs; needs the site on http://127.0.0.1:8088 (BASE=... to change)
-npm run screens -- after   # 390 px screenshots of the chat, route card and place card into tests/output/
+npm test               # makola.e2e.mjs then round2.e2e.mjs; needs the site on http://127.0.0.1:8088 (BASE=... to change)
+npm run screens -- after   # 390 and 1280 px screenshots (chat, route card, Washrooms sheet, Whole map) into tests/output/
 node audit.mjs         # every start x every destination: totals, building crossings, sample steps
 ```
 Serve the site first, for example `python -m http.server 8088` from the repo root, or the Docker image above. `tests/` is not copied into the Docker image.

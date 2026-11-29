@@ -1,41 +1,51 @@
-// Screenshots of the chat, the route card and the place sheet at 390 px.
-// Usage: node screenshots.mjs <label>   (BASE env overrides the server URL)
+// Screenshots at 390 and 1280 px: the chat, the route card, the Washrooms sheet
+// and the Whole map state. Usage: node screenshots.mjs <label>  (BASE overrides the URL)
 import { chromium } from 'playwright';
 import { mkdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 const BASE = process.env.BASE || 'http://127.0.0.1:8088';
 const label = process.argv[2] || 'after';
-const dir = new URL(`./output/screens-${label}/`, import.meta.url);
+const dir = fileURLToPath(new URL(`./output/screens-${label}/`, import.meta.url));
 mkdirSync(dir, { recursive: true });
 
 const browser = await chromium.launch();
-const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
-const shot = (name) => page.screenshot({ path: new URL(`${name}.png`, dir).pathname.replace(/^\/([A-Z]:)/, '$1') });
+for (const width of [390, 1280]) {
+  const page = await browser.newPage({ viewport: { width, height: width < 700 ? 844 : 900 } });
+  const shot = (name) => page.screenshot({ path: `${dir}${width}-${name}.png` });
+  const quiet = (p) => p.catch(() => {});
+  await page.goto(`${BASE}/makola-campus-map.html`);
+  await page.waitForFunction(() => window.GSL && document.querySelector('.pin'));
 
-await page.goto(`${BASE}/makola-campus-map.html`);
-await page.waitForFunction(() => window.GSL && GSL.route && document.querySelector('.pin'));
+  // 1. the chat as it opens
+  await page.click('#chatLaunch');
+  await page.waitForTimeout(400);
+  await shot('1-chat');
 
-// 1. chat with a route answer
-await page.click('#chatLaunch');
-await page.fill('#chatPanel input', 'from the Dome to the canteen');
-await page.press('#chatPanel input', 'Enter');
-await page.waitForTimeout(600);
-await shot('1-chat');
+  // 2. a route card
+  await page.fill('#chatPanel input', 'from the Dome to the canteen');
+  await page.press('#chatPanel input', 'Enter');
+  await page.waitForTimeout(800);
+  await quiet(page.click('#chatPanel .chat-close', { timeout: 1500 }));
+  await page.waitForTimeout(300);
+  await shot('2-route-card');
 
-// 2. route card (close the chat if it is still open)
-const closeBtn = page.locator('#chatPanel .chat-close');
-if (await closeBtn.isVisible()) await closeBtn.click();
-const sum = page.locator('#routeBar .r-steps summary');
-if (await sum.count()) await sum.click();
-await page.waitForTimeout(300);
-await shot('2-route-card');
+  // 3. the Washrooms button
+  await quiet(page.click('#routeBar .route-clear', { timeout: 1500 }));
+  await page.click('#btnWc');
+  await page.waitForTimeout(600);
+  await shot('3-washrooms');
 
-// 3. place sheet
-const clear = page.locator('#routeBar .route-clear');
-if (await clear.isVisible()) await clear.click();
-await page.locator('.pin[data-id="southern-student-services"]').click({ force: true });
-await page.waitForTimeout(700);
-await shot('3-place-sheet');
-
+  // 4. zoomed onto a place, then Whole map
+  await page.click('#btnWc');
+  await page.click('#browseBtn');
+  await page.click('#list button[data-id="the-dome"]');
+  await page.waitForTimeout(600);
+  await page.keyboard.press('Escape');
+  await quiet(page.click('.whole-map', { timeout: 1500 }));
+  await page.waitForTimeout(600);
+  await shot('4-whole-map');
+  await page.close();
+}
 await browser.close();
-console.log('saved to', dir.pathname);
+console.log('saved to', dir);
