@@ -15,12 +15,29 @@
 @keyframes you-pulse{from{transform:scale(.6); opacity:1} to{transform:scale(1.5); opacity:0}}
 @media (prefers-reduced-motion:reduce){.you-dot::after{animation:none; opacity:.5}}
 
-/* Messages sit over the bottom of the map so appearing never shifts the page. */
-.notes{
-  position:absolute; left:12px; right:12px; bottom:12px; z-index:25;
-  display:flex; flex-direction:column; gap:8px; pointer-events:none;
+/* Location status and the directions card. On phones they sit in the page
+   right below the map, so they never cover the route; on wider screens they
+   are a fixed card in the bottom-left corner. */
+.notes{display:flex; flex-direction:column; gap:8px; margin-top:12px}
+@media (min-width:721px){
+  .notes{
+    position:fixed; left:16px; bottom:16px; z-index:75; margin:0;
+    width:min(420px, calc(100vw - 32px)); pointer-events:none;
+  }
+  .notes > *{pointer-events:auto}
+  .route-bar{max-height:min(62vh, 560px); overflow:auto}
 }
-.notes > *{pointer-events:auto}
+@media (min-width:721px) and (max-width:1179px){ .notes{width:min(400px, 52vw)} }
+.route-bar:focus{outline:none}
+.route-bar:focus-visible{outline:3px solid var(--green); outline-offset:2px}
+
+/* One sheet at a time: a place card hides the directions card (the line stays);
+   where the open assistant overlays the page, it hides both. */
+body.info-open .route-bar{display:none}
+@media (max-width:1179px){
+  body.chat-open .notes{display:none}
+  body.info-open .chat-launch,body.info-open .chat-panel{display:none}
+}
 
 .loc-status,.route-bar{
   margin:0; padding:9px 12px; border-radius:9px;
@@ -74,7 +91,7 @@
 .route-bar.urgent .r-legend .lg-end{background:#b3261e}
 .route-bar .r-flag{flex-basis:auto; color:#fff; background:var(--green); border-radius:99px; padding:1px 8px; font-size:.75rem; font-weight:600}
 .route-clear{
-  position:absolute; top:6px; right:6px; width:28px; height:28px; padding:5px; border:0;
+  position:absolute; top:2px; right:2px; width:44px; height:44px; padding:12px; border:0;
   border-radius:50%; background:transparent; color:var(--muted); cursor:pointer;
 }
 .route-clear:hover{background:rgba(0,0,0,.06)}
@@ -88,20 +105,32 @@
 .dir-btn:hover{filter:brightness(1.1)}
 .dir-btn svg{width:16px; height:16px}
 
-/* Small screens: keep the route bar short so it hides as little map as possible. */
+/* Phones: the card is in the page, top-anchored, so its controls come first:
+   ticking Step-free changes the lines below them, never moves them. Room is
+   left at the bottom of the page for the Ask button / the assistant's bar. */
 @media (max-width:720px){
-  .notes{left:8px; right:8px; bottom:8px; gap:6px}
-  .loc-status,.route-bar{padding:6px 34px 6px 10px; font-size:.85rem}
-  .loc-status{padding-right:10px}
-  .route-bar .r-draft,.route-bar .r-from{display:none}
+  body{padding-bottom:84px}
+  .loc-status,.route-bar{padding:10px 48px 10px 12px; font-size:.9rem}
+  .loc-status{padding-right:12px}
+  .route-bar .r-head{order:0}
+  .route-bar .r-flag{order:0}
+  .route-bar .r-opts{order:1; padding-bottom:4px; border-bottom:1px solid var(--line); margin-bottom:2px}
+  .route-bar .r-access{order:2}
+  .route-bar .r-access.blank{display:none}     /* below the controls, so nothing to reserve */
+  .route-bar .r-acts{order:3}
+  .route-bar .r-in{order:4}
+  .route-bar .r-steps{order:5}
+  .route-bar .r-legend{order:6}
+  .route-bar .r-draft{display:none}      /* the 'still being checked' note: kept short on phones, as before */
 }
 
 /* ---- route options and steps ---- */
 .route-bar .r-opts{flex-basis:100%; display:flex; flex-wrap:wrap; align-items:center; gap:4px 14px; margin-top:2px}
-.route-bar .r-opt{display:inline-flex; align-items:center; gap:6px; font-size:.85rem; color:var(--ink)}
-.route-bar .r-from-pick{font:inherit; font-size:.85rem; max-width:200px; padding:2px 4px; border:1px solid var(--line); border-radius:6px; background:#fff}
+.route-bar .r-opt{display:inline-flex; align-items:center; gap:6px; min-height:36px; font-size:.88rem; color:var(--ink)}
+.route-bar .r-opt input[type="checkbox"]{width:20px; height:20px; accent-color:var(--green)}
+.route-bar .r-from-pick{font:inherit; font-size:.88rem; max-width:200px; min-height:36px; padding:4px 6px; border:1px solid #b9b2a3; border-radius:6px; background:#fff}
 .route-bar .r-steps{flex-basis:100%}
-.route-bar .r-steps summary{cursor:pointer; color:var(--green); font-weight:600; font-size:.88rem}
+.route-bar .r-steps summary{cursor:pointer; color:var(--green-700); font-weight:600; font-size:.9rem; min-height:32px; display:flex; align-items:center}
 .route-bar .r-steps ol{margin:4px 0 0; padding-left:20px; font-size:.88rem; color:var(--ink); max-height:26vh; overflow:auto}
 
 /* ---- install hint ---- */

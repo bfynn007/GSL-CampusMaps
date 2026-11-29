@@ -215,12 +215,38 @@
     wholeBtn.hidden = s === 1;
   }
 
-  /** Centre the map on a plan point at the given scale. */
-  function zoomTo(xy, scale) {
+  /**
+   * Centre the map on a plan point at the given scale.
+   * @param {object} [box] the part of the map to centre in ({x, y, w, h} in
+   *   map pixels); the whole map when left out
+   */
+  function zoomTo(xy, scale, box) {
+    box = box || { x: 0, y: 0, w: canvas.clientWidth, h: canvas.clientHeight };
     view.s = scale || zoomScale();
-    view.tx = canvas.clientWidth / 2 - layer.offsetLeft - view.s * xy[0] / PLAN.width * layer.offsetWidth;
-    view.ty = canvas.clientHeight / 2 - layer.offsetTop - view.s * xy[1] / PLAN.height * layer.offsetHeight;
+    view.tx = box.x + box.w / 2 - layer.offsetLeft - view.s * xy[0] / PLAN.width * layer.offsetWidth;
+    view.ty = box.y + box.h / 2 - layer.offsetTop - view.s * xy[1] / PLAN.height * layer.offsetHeight;
     applyView(true);
+  }
+
+  /**
+   * The part of the map a route should be fitted into: what is on screen
+   * (below the header) and not under the directions card, which on wider
+   * screens sits over the map's bottom-left corner.
+   */
+  function freeBox() {
+    var c = canvas.getBoundingClientRect();
+    var headerBottom = document.querySelector('header').getBoundingClientRect().bottom;
+    var b = { l: c.left, t: Math.max(c.top, headerBottom), r: c.right, b: Math.min(c.bottom, window.innerHeight) };
+    if (b.b - b.t < 160) b = { l: c.left, t: c.top, r: c.right, b: c.bottom };    // map mostly off screen: use all of it
+    var notes = routeBar.parentNode;
+    if (!routeBar.hidden && getComputedStyle(notes).position === 'fixed') {
+      var n = notes.getBoundingClientRect();
+      var above = { l: b.l, t: b.t, r: b.r, b: Math.min(b.b, n.top - 8) };
+      var beside = { l: Math.max(b.l, n.right + 8), t: b.t, r: b.r, b: b.b };
+      var area = function (x) { return Math.max(0, x.r - x.l) * Math.max(0, x.b - x.t); };
+      b = area(above) >= area(beside) ? above : beside;
+    }
+    return { x: b.l - c.left, y: b.t - c.top, w: Math.max(80, b.r - b.l), h: Math.max(80, b.b - b.t) };
   }
 
   /** Zoom so every plan point in the list is in view (used for routes). */
@@ -230,9 +256,9 @@
     var x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs);
     var y0 = Math.min.apply(null, ys), y1 = Math.max.apply(null, ys);
     var w = (x1 - x0) * layer.offsetWidth / PLAN.width, h = (y1 - y0) * layer.offsetHeight / PLAN.height;
-    var pad = 60;
-    var s = Math.max(1, Math.min(zoomScale(), canvas.clientWidth / (w + pad * 2), canvas.clientHeight / (h + pad * 2)));
-    zoomTo([(x0 + x1) / 2, (y0 + y1) / 2], s);
+    var box = freeBox(), pad = 50;
+    var s = Math.max(1, Math.min(zoomScale(), box.w / (w + pad * 2), box.h / (h + pad * 2)));
+    zoomTo([(x0 + x1) / 2, (y0 + y1) / 2], s, box);
   }
 
   function resetView() { view.s = 1; applyView(true); }
@@ -284,12 +310,39 @@
 
   // ---- selection ------------------------------------------------------------
 
-  function clear() {
+  // ---- one sheet at a time ----------------------------------------------------
+  /*
+   * The place card, the directions card and the assistant never sit on top of
+   * each other. body classes say which are showing and CSS hides what would be
+   * covered: an open place card hides the directions card (the route line
+   * stays) and, on narrower screens, the Ask button; an open assistant closes
+   * the place card. On narrow screens the assistant shrinks to a one-line bar
+   * when a route is drawn, so the answer and the route can be seen together.
+   */
+  var WIDE = '(min-width:1180px)';
+  function wide() { return window.matchMedia(WIDE).matches; }
+  var infoRelease = null;
+
+  function showInfo(first) {
+    info.hidden = false;
+    document.body.classList.add('info-open');
+    if (chat && !wide()) chat.minimize();
+    if (infoRelease) infoRelease(null);
+    infoRelease = map.trapFocus(info, first || info.querySelector('.close'));
+  }
+
+  function hideInfo(focusTo) {
+    info.hidden = true;
+    document.body.classList.remove('info-open');
+    if (infoRelease) { var r = infoRelease; infoRelease = null; r(focusTo); }
+  }
+
+  function clear(focusTo) {
     if (svcSelected) {
       var svcPin = pinOf(svcSelected);
       if (svcPin) svcPin.classList.remove('on');
       svcSelected = null;
-      info.hidden = true;
+      hideInfo(focusTo);
     }
     if (!selected) return;
     var shape = shapeOf(selected);
@@ -297,7 +350,7 @@
     if (shape) shape.classList.remove('on', 'flash');
     if (pin) pin.classList.remove('on');   // dropping .on puts it back in the loop
     selected = null;
-    info.hidden = true;
+    hideInfo(focusTo);
   }
 
   /**
@@ -333,9 +386,9 @@
     var button = info.querySelector('.dir-btn');
     if (!button) return;
     button.addEventListener('click', function () {
+      clear(false);
       router.to(request);
-      clear();
-      canvas.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      if (!routeBar.hidden) routeBar.focus({ preventScroll: true });   // focus moves to the directions card
     });
   }
 
@@ -372,12 +425,9 @@
     info.innerHTML = cardHtml(place, room);
     info.classList.toggle('hazard', !!place.hazard);
     wireDirections({ place: id, room: room });
-    info.hidden = false;
+    showInfo();
     map.replayEntrance(info, function () { map.placeCard(canvas, pin, info); });
-    info.querySelector('.close').addEventListener('click', function () {
-      clear();
-      pin.focus();
-    });
+    info.querySelector('.close').addEventListener('click', function () { clear(pin); });
   }
 
   // ---- emergency service layers ---------------------------------------------
@@ -460,12 +510,9 @@
       '<p class="where"><b>How to find it</b>' + esc(point.where) + '</p>' + DIR_BTN;
     wireDirections({ svc: key, parent: point.parent, label: point.name });
 
-    info.hidden = false;
+    showInfo();
     map.replayEntrance(info, function () { map.placeCard(canvas, pin, info); });
-    info.querySelector('.close').addEventListener('click', function () {
-      clear();
-      pin.focus();
-    });
+    info.querySelector('.close').addEventListener('click', function () { clear(pin); });
   }
 
   svcpins.addEventListener('click', function (event) {
@@ -493,7 +540,11 @@
   document.addEventListener('keydown', function (event) {
     if (event.key !== 'Escape') return;
     if (dropdown.isOpen()) dropdown.close(true);
-    else clear();
+    else if (selected || svcSelected) clear();
+    else if (!routeBar.hidden && routeBar.contains(document.activeElement)) {
+      router.clear();
+      document.getElementById('browseBtn').focus();
+    }
   });
 
   window.addEventListener('resize', function () {
@@ -502,6 +553,26 @@
   });
 
   // ---- live location (blue dot) ---------------------------------------------
+
+  var routeBar = document.getElementById('routeBar');
+  routeBar.tabIndex = -1;               // focus lands here after Directions
+  var chat = null;                      // set below
+  new MutationObserver(function () {
+    document.body.classList.toggle('route-open', !routeBar.hidden);
+  }).observe(routeBar, { attributes: true, attributeFilter: ['hidden'] });
+
+  /** On phones the card is below the map: bring it into view without losing the map. */
+  function revealRoute() {
+    if (wide() || !window.matchMedia(map.SHEET_BREAKPOINT).matches || routeBar.hidden) return;
+    var r = routeBar.getBoundingClientRect();
+    var bottomReserve = 84;            // the Ask button / the assistant's bar
+    var over = r.bottom - (window.innerHeight - bottomReserve);
+    if (over > 0) window.scrollBy({ top: Math.min(over, r.top - 70), behavior: 'auto' });
+  }
+
+  // The location line sits above the card on phones: when it appears, keep the card in view.
+  new MutationObserver(function () { revealRoute(); })
+    .observe(document.getElementById('locStatus'), { attributes: true, attributeFilter: ['hidden'], childList: true });
 
   var router;     // set just below; onFix only runs after a real fix arrives
   var locator = GSL.locate.init({
@@ -512,19 +583,35 @@
   });
   router = GSL.route.init({
     layer: layer, bar: document.getElementById('routeBar'), locator: locator,
-    // A new route: show all of it. No route: nothing to fit.
-    onRoute: function (points) { if (points) fitTo(points); },
+    // A new route: close the place card, show all of the route, keep its card in view.
+    onRoute: function (points) {
+      if (!points) return;
+      clear(false);          // keep focus where it is (the assistant's input, say)
+      // After the card is drawn, so the fit can keep the route clear of it.
+      setTimeout(function () { revealRoute(); fitTo(points); }, 0);
+    },
     // Closing the directions closes whatever was opened with them.
     onClear: function () { clear(); resetView(); }
   });
 
   // ---- campus assistant (answers only from the campus data) -------------------
 
-  var chat = GSL.chat.init({
+  chat = GSL.chat.init({
     finder: finder, router: router, locator: locator,
     launcher: document.getElementById('chatLaunch'),
     panel: document.getElementById('chatPanel'),
-    show: function (row) { pick(row.id, row.kind === 'room' ? row.label : '', row.svc || null); }
+    show: function (row) {
+      if (!wide()) chat.minimize();
+      pick(row.id, row.kind === 'room' ? row.label : '', row.svc || null);
+    },
+    // A route answer: where the assistant would cover the route, shrink it to its one-line bar.
+    onAnswer: function (a) { if (a.route && !wide()) chat.minimize(); if (a.route) setTimeout(revealRoute, 0); },
+    // Opening the assistant closes the place card (one sheet at a time).
+    onState: function (state) {
+      if (state === 'open' && (selected || svcSelected)) clear(false);
+      // The directions card comes back when the assistant shrinks or closes: keep it clear of the Ask button.
+      if (state !== 'open') revealRoute();
+    }
   });
 
   // Handles for the browser tests (tests/) and for checking routes in the console.

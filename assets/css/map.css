@@ -70,6 +70,22 @@ header{
 .lbl-btn[aria-pressed="true"],
 .browse-btn[aria-expanded="true"]{background:var(--green); color:#fffdf7; border-color:var(--green-700)}
 .lbl-btn svg,.browse-btn .lead{width:16px; height:16px; flex:none}
+.lbl-btn,.browse-btn{min-height:44px}
+/* Pins on / off: the word says which, and a slash crosses the icon when off. */
+.pins-btn .state{
+  padding:1px 6px; border-radius:99px; font-size:11px; font-weight:700; letter-spacing:.02em;
+  background:rgba(255,253,247,.22); color:inherit;
+}
+.pins-btn[aria-pressed="false"] .state{background:var(--paper); color:var(--ink); border:1px solid var(--line)}
+.pins-btn .slash{display:none}
+.pins-btn[aria-pressed="false"] .slash{display:inline}
+/* My location: finding, on, and trouble each look different. */
+.lbl-btn.locate.busy svg{animation:locate-spin 1.1s linear infinite}
+@keyframes locate-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){ .lbl-btn.locate.busy svg{animation:none; opacity:.6} }
+.lbl-btn.locate.trouble{border-color:#b3261e; color:#8f1d17; background:#fdecea}
+.loc-status.trouble{border-color:#b3261e; color:#8f1d17}
+.loc-status.ok{border-color:#2f7d5c}
 .browse-btn .chev{width:13px; height:13px; flex:none; transition:transform .26s var(--ease)}
 .browse-btn[aria-expanded="true"] .chev{transform:rotate(180deg)}
 .badge{
@@ -155,6 +171,15 @@ main{padding:18px 0 60px}
   padding:0; border:0; background:none; cursor:pointer;
   font:inherit; color:inherit; line-height:1;
 }
+/* An invisible 44 x 44 px tap target on the pin itself (which never moves:
+   only .bob inside it bounces), centred on the arrow's resting place. */
+.pin::before{
+  content:""; position:absolute; left:50%; bottom:-6px; width:44px; height:48px;
+  transform:translateX(-50%); border-radius:12px;
+}
+/* Under a finger or the pointer, the arrow holds still. */
+.pin:hover .bob,.pin:active .bob,.pin:focus-visible .bob,
+.pin:hover .ground,.pin:active .ground,.pin:focus-visible .ground{animation-play-state:paused}
 .bob{
   display:flex; flex-direction:column; align-items:center; gap:5px;
   will-change:transform;
@@ -199,10 +224,8 @@ main{padding:18px 0 60px}
              text-shadow .2s var(--ease), transform .3s var(--spring);
 }
 
-/* hover / keyboard focus: bounce faster, and light the chip up */
+/* hover / keyboard focus: light the chip up */
 .pin:hover,.pin:focus-visible{z-index:4}
-.pin:hover .bob,.pin:focus-visible .bob,.pin.hot .bob,
-.pin:hover .ground,.pin:focus-visible .ground,.pin.hot .ground{animation-duration:1.05s}
 .pin:hover .chip,.pin:focus-visible .chip,.pin.hot .chip{
   transform:scale(1.08); background:var(--marker-strong); color:#fffdf7;
   border-color:var(--marker); box-shadow:var(--shadow-md); text-shadow:none;
@@ -297,7 +320,8 @@ main{padding:18px 0 60px}
   .bar{gap:9px; padding:11px 0}
   .title h1{font-size:16px}
   .back span,.lbl-btn .label,.browse-btn .label{display:none}
-  .lbl-btn,.browse-btn{padding:8px 10px}
+  .lbl-btn,.browse-btn{padding:8px 10px; min-width:44px; justify-content:center}
+  .back{min-height:44px; min-width:44px; justify-content:center}
   .panel{position:fixed; left:13px; right:13px; top:auto; width:auto}
   #list{max-height:30vh}         /* the map stays visible behind the panel */
   .hint{font-size:12px}

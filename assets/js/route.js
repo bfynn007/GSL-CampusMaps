@@ -875,7 +875,7 @@
       } else if (doorStepFree(door) === false) {
         access = '<span class="r-access">There are steps at this entrance.</span>';
       } else {
-        access = '<span class="r-access" aria-hidden="true">&nbsp;</span>';
+        access = '<span class="r-access blank" aria-hidden="true">&nbsp;</span>';
       }
       var inside = active.listing && active.room
         ? '<span class="r-in">' + esc(active.listing) + ': ' + esc(roomPhrase(active.room)) + '</span>' : '';

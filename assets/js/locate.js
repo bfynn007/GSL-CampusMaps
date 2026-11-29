@@ -15,7 +15,7 @@
  * Testing without being on site: add ?fake=LAT,LON or ?fake=LAT,LON,ACCURACY
  * to the page address, e.g. ?fake=5.5466725,-0.2057953,5
  *
- * Position never leaves the phone; nothing is sent or stored.
+ * Position never leaves the device; nothing is sent or stored.
  */
 (function (GSL) {
   'use strict';
@@ -119,8 +119,16 @@
     // off | finding | blocked | unsupported | no-fix | lost-signal | off-campus | weak | in | near | on-campus
     var state = { status: 'off', place: '', accuracyM: null };
     function setState(status, place, accuracyM) { state = { status: status, place: place || '', accuracyM: accuracyM == null ? null : Math.round(accuracyM) }; }
-    function say(html) {
+    /**
+     * The status line, and the button's look to match: 'busy' while finding,
+     * 'ok' once placed on campus, 'trouble' when blocked or off campus.
+     */
+    function say(html, tone) {
       o.status.innerHTML = html; o.status.hidden = !html;
+      o.status.className = 'loc-status' + (tone ? ' ' + tone : '');
+      o.button.classList.toggle('busy', tone === 'busy');
+      o.button.classList.toggle('trouble', tone === 'trouble');
+      o.button.setAttribute('aria-busy', tone === 'busy' ? 'true' : 'false');
       lastText = o.status.textContent;
     }
     function hideDot() { svg.style.display = dot.style.display = 'none'; }
@@ -130,7 +138,7 @@
         last = null;
         hideDot();
         setState('off-campus', '', accuracyM);
-        say('You&rsquo;re not on campus. <a href="' + MAPS_URL + '" target="_blank" rel="noopener">Open Google Maps</a>');
+        say('You&rsquo;re not on campus. <a href="' + MAPS_URL + '" target="_blank" rel="noopener">Open Google Maps</a>', 'trouble');
         return;
       }
       var xy = GSL.geo.toPlan(lat, lon);
@@ -147,10 +155,10 @@
 
       var weak = accuracyM > WEAK_FIX_M;
       var hit = weak ? null : locateBuilding(places, xy[0], xy[1], radius);
-      if (weak) { setState('weak', '', accuracyM); say('Location is rough right now (about ' + Math.round(accuracyM) + ' m). Step into the open for a better fix.'); }
-      else if (hit && hit.certain) { setState('in', places[hit.id].name, accuracyM); say('You&rsquo;re in <b>' + places[hit.id].name + '</b>'); }
-      else if (hit) { setState('near', places[hit.id].name, accuracyM); say('Near <b>' + places[hit.id].name + '</b>'); }
-      else { setState('on-campus', '', accuracyM); say('On campus'); }
+      if (weak) { setState('weak', '', accuracyM); say('Location on, but rough right now (about ' + Math.round(accuracyM) + ' m). Step into the open for a better fix.', 'ok'); }
+      else if (hit && hit.certain) { setState('in', places[hit.id].name, accuracyM); say('Location on: you&rsquo;re in <b>' + places[hit.id].name + '</b>', 'ok'); }
+      else if (hit) { setState('near', places[hit.id].name, accuracyM); say('Location on: near <b>' + places[hit.id].name + '</b>', 'ok'); }
+      else { setState('on-campus', '', accuracyM); say('Location on: you&rsquo;re on campus', 'ok'); }
 
       if (o.onFix) o.onFix({ x: xy[0], y: xy[1], accuracyM: accuracyM, building: hit });
     }
@@ -164,13 +172,13 @@
       if (err.code === 1) {
         stop();
         setState('blocked');
-        say('Location is blocked. Allow it for this site in your browser settings, then try again.');
+        say('Permission blocked. Enable location for this site in your browser settings, then tap My location again.', 'trouble');
       } else if (last) {
         setState('lost-signal', state.place, last.accuracyM);
-        say('Lost the signal for a moment. Showing where you were last seen&hellip;');
+        say('Lost the signal for a moment. Showing where you were last seen&hellip;', 'busy');
       } else {
         setState('no-fix');
-        say('Can&rsquo;t find you yet. Check that location is switched on, or step into the open&hellip;');
+        say('Can&rsquo;t find you yet. Check that location is switched on for your device, or step into the open&hellip;', 'busy');
       }
     }
 
@@ -178,7 +186,7 @@
       active = true;
       o.button.setAttribute('aria-pressed', 'true');
       setState('finding');
-      say('Finding you&hellip;');
+      say('Finding you&hellip;', 'busy');
       if (fake) {
         var p = fake.split(',').map(parseFloat);
         onPosition(p[0], p[1], p[2] || 10);
@@ -187,7 +195,7 @@
       if (!navigator.geolocation) {
         stop();
         setState('unsupported');
-        say('This browser can&rsquo;t share your location.');
+        say('This browser can&rsquo;t share your location.', 'trouble');
         return;
       }
       watchId = navigator.geolocation.watchPosition(function (pos) {

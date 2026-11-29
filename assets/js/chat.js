@@ -16,9 +16,14 @@
  * typo); anything looser, off-topic, or not in English gets "Sorry, I can only
  * help with places on campus" and suggestions, never a guess.
  *
- *   GSL.chat.init({ finder, router, locator, show, launcher, panel, onAnswer });
+ *   GSL.chat.init({ finder, router, locator, show, launcher, panel, onAnswer, onState });
  *     show(row)        puts a search row on the map (highlight + details card)
  *     onAnswer(info)   called after each reply ({ route: bool, text })
+ *     onState(state)   'open' | 'min' | 'closed' whenever the panel changes
+ *
+ * The panel is a sheet that can be made small: a one-line bar showing the
+ * latest answer, so the answer and the route on the map can be seen together.
+ * Where it would cover the map (below 1180 px) it traps focus while open.
  */
 (function (GSL) {
   'use strict';
@@ -136,6 +141,10 @@
     var voice = GSL.voice || { canSpeak: false, canListen: false };
     var speakBtn = panel.querySelector('.chat-speak');
     var micBtn = panel.querySelector('.chat-mic');
+    var peek = panel.querySelector('.chat-peek');
+    var minBtn = panel.querySelector('.chat-min');
+    var release = null;          // gives focus back when the open sheet closes
+    var state = 'closed';
     var voiceTurn = false;       // the question being answered was spoken
     var stopListening = null;
     var routed = false;          // this reply drew a route
@@ -176,6 +185,7 @@
       item.innerHTML = html;
       log.appendChild(item);
       log.scrollTop = log.scrollHeight;
+      if (who === 'bot' && peek) peek.textContent = spokenText(item).replace(/\s+/g, ' ').trim();
       if (who === 'bot' && voice.canSpeak && (voiceTurn || readAloud())) voice.say(spokenText(item));
       return item;
     }
@@ -776,28 +786,58 @@
 
     // ---- opening, closing, typing
 
+    function wide() { return !!(window.matchMedia && window.matchMedia('(min-width:1180px)').matches); }
+
+    /** 'open' (the whole sheet), 'min' (one-line bar) or 'closed' (just the Ask button). */
+    function setState(next) {
+      state = next;
+      panel.hidden = next === 'closed';
+      panel.classList.toggle('min', next === 'min');
+      o.launcher.hidden = next !== 'closed';
+      o.launcher.setAttribute('aria-expanded', next === 'open' ? 'true' : 'false');
+      minBtn.setAttribute('aria-label', next === 'min' ? 'Show the whole conversation' : 'Make the assistant smaller');
+      minBtn.title = next === 'min' ? 'Show more' : 'Make smaller';
+      document.body.classList.toggle('chat-open', next === 'open');
+      document.body.classList.toggle('chat-bar', next === 'min');
+      if (release && next !== 'open') {
+        var r = release; release = null;
+        r(next === 'min' ? peek : o.launcher);
+      }
+      if (next === 'open' && !wide() && !release) release = GSL.map.trapFocus(panel, input);
+      if (o.onState) o.onState(next);
+    }
+
+    function minimize() { if (state === 'open') setState('min'); }
+
     function open() {
-      panel.hidden = false;
-      o.launcher.setAttribute('aria-expanded', 'true');
+      setState('open');
       if (!log.children.length) {
         add('bot', 'Hi! I can help you find your way around the Makola campus. What are you looking for?' +
           chips(['Where do I pay fees?', 'Nearest washroom', 'Where am I?', 'Take me to the Dome']) +
           '<p class="chat-note">Questions I can&rsquo;t answer are saved without any personal details, so we can improve the map.' +
           (voice.canListen ? ' Spoken questions are turned into text by your browser&rsquo;s speech service.' : '') + '</p>');
       }
-      input.focus();
+      input.focus({ preventScroll: true });
     }
 
     function close() {
       if (stopListening) stopListening();
-      panel.hidden = true;
-      o.launcher.setAttribute('aria-expanded', 'false');
+      setState('closed');
+      o.launcher.focus({ preventScroll: true });
     }
 
-    o.launcher.addEventListener('click', function () { if (panel.hidden) open(); else close(); });
-    panel.querySelector('.chat-close').addEventListener('click', function () { close(); o.launcher.focus(); });
+    o.launcher.addEventListener('click', function () { if (state === 'closed') open(); else close(); });
+    panel.querySelector('.chat-close').addEventListener('click', close);
+    minBtn.addEventListener('click', function () { if (state === 'min') open(); else minimize(); });
+    peek.addEventListener('click', open);
     panel.addEventListener('keydown', function (event) {
-      if (event.key === 'Escape') { event.stopPropagation(); close(); o.launcher.focus(); }
+      if (event.key === 'Escape') { event.stopPropagation(); close(); }
+    });
+    window.addEventListener('resize', function () {
+      // Moving between docked (wide) and overlay (narrow): trap focus only where it overlays.
+      if (state !== 'open') return;
+      if (wide() && release) { var r = release; release = null; r(document.activeElement); }
+      else if (!wide() && !release) release = GSL.map.trapFocus(panel, document.activeElement);
     });
     form.addEventListener('submit', function (event) {
       event.preventDefault();
@@ -813,7 +853,7 @@
       note(routed);
     });
 
-    return { open: open, close: close, ask: ask };
+    return { open: open, close: close, minimize: minimize, ask: ask, state: function () { return state; } };
   }
 
   GSL.chat = { init: init, _intentOf: intentOf, _placeWords: placeWords, _patterns: PATTERNS, _splitRoute: splitRoute };

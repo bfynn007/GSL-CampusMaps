@@ -122,11 +122,46 @@ window.GSL = window.GSL || {};
    * @param {function(boolean):void} onChange called with the new visible state
    */
   function createLabelsToggle(button, onChange) {
+    var state = button.querySelector('.state');
     button.addEventListener('click', function () {
       var visible = button.getAttribute('aria-pressed') !== 'true';
       button.setAttribute('aria-pressed', String(visible));
+      if (state) state.textContent = visible ? 'On' : 'Off';
       onChange(visible);
     });
+  }
+
+  var FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),summary,[tabindex]:not([tabindex="-1"])';
+
+  /**
+   * Keep Tab and Shift+Tab inside a sheet while it is open, and give focus
+   * back to whatever had it when the sheet closes.
+   *
+   * @param {HTMLElement} el the sheet
+   * @param {HTMLElement} [first] what to focus now (default: first focusable)
+   * @returns {function(HTMLElement=):void} release: focuses the given element,
+   *   or what had focus before when none is given, or nothing when passed false
+   */
+  function trapFocus(el, first) {
+    var before = document.activeElement;
+    function visible(n) { return n.offsetParent !== null || n === document.activeElement; }
+    function onKey(event) {
+      if (event.key !== 'Tab') return;
+      var list = Array.prototype.filter.call(el.querySelectorAll(FOCUSABLE), visible);
+      if (!list.length) return;
+      var a = list[0], z = list[list.length - 1];
+      if (event.shiftKey && (document.activeElement === a || !el.contains(document.activeElement))) { event.preventDefault(); z.focus(); }
+      else if (!event.shiftKey && (document.activeElement === z || !el.contains(document.activeElement))) { event.preventDefault(); a.focus(); }
+    }
+    document.addEventListener('keydown', onKey, true);
+    var target = first || Array.prototype.filter.call(el.querySelectorAll(FOCUSABLE), visible)[0];
+    if (target) target.focus({ preventScroll: true });
+    return function release(to) {
+      document.removeEventListener('keydown', onKey, true);
+      if (to === false) return;
+      var back = to || before;
+      if (back && document.contains(back) && back.focus) back.focus({ preventScroll: true });
+    };
   }
 
   /**
@@ -240,6 +275,7 @@ window.GSL = window.GSL || {};
     pinHtml: pinHtml,
     createDropdown: createDropdown,
     createLabelsToggle: createLabelsToggle,
+    trapFocus: trapFocus,
     placeCard: placeCard,
     replayEntrance: replayEntrance,
     pauseWhenOffscreen: pauseWhenOffscreen,

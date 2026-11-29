@@ -71,19 +71,20 @@
     </a>
     <div class="title"><h1>Makola Campus Map</h1></div>
 
-    <button class="lbl-btn locate" id="btnLocate" type="button" aria-pressed="false" title="Show where you are on the map">
+    <button class="lbl-btn locate" id="btnLocate" type="button" aria-pressed="false" aria-label="My location" title="Show where you are on the map">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
         <circle cx="12" cy="12" r="3.2"/><circle cx="12" cy="12" r="7.4"/><path d="M12 2.5v2.6M12 18.9v2.6M2.5 12h2.6M18.9 12h2.6"/>
       </svg>
       <span class="label">My location</span>
     </button>
 
-    <button class="lbl-btn" id="btnLabels" type="button" aria-pressed="true" title="Show or hide the arrows and names">
+    <button class="lbl-btn pins-btn" id="btnLabels" type="button" aria-pressed="true" aria-label="Map pins" title="Show or hide the map pins">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M20.4 12.6 13 20a2 2 0 0 1-2.8 0l-6.6-6.6A2 2 0 0 1 3 12V5a2 2 0 0 1 2-2h7a2 2 0 0 1 1.4.6l7 7a2 2 0 0 1 0 2.8z"/>
-        <circle cx="7.6" cy="7.6" r="1.4" fill="currentColor" stroke="none"/>
+        <path d="M12 21s7-6.1 7-11a7 7 0 1 0-14 0c0 4.9 7 11 7 11z"/><circle cx="12" cy="10" r="2.6"/>
+        <path class="slash" d="M4 4l16 16"/>
       </svg>
-      <span class="label">Labels</span>
+      <span class="label">Pins</span>
+      <span class="state" aria-hidden="true">On</span>
     </button>
 
     <div class="browse">
@@ -155,27 +156,33 @@
           </button>
         </div>
 
-        <div class="notes">
-          <p class="loc-status" id="locStatus" role="status" aria-live="polite" hidden></p>
-          <div class="route-bar" id="routeBar" role="status" aria-live="polite" hidden></div>
-        </div>
-
         <div class="info" id="info" role="dialog" aria-labelledby="info-title" hidden></div>
       </div>
+    </div>
+
+    <!-- Below the map on phones, a fixed card bottom-left on wider screens:
+         never on top of the route it describes. -->
+    <div class="notes">
+      <p class="loc-status" id="locStatus" role="status" aria-live="polite" hidden></p>
+      <section class="route-bar" id="routeBar" aria-label="Directions" aria-live="polite" hidden></section>
     </div>
   </main>
 </div>
 
-<button class="chat-launch" id="chatLaunch" type="button" aria-expanded="false" aria-controls="chatPanel">
+<button class="chat-launch" id="chatLaunch" type="button" aria-expanded="false" aria-controls="chatPanel" aria-label="Ask about the campus">
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
     <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.5-4.9A8 8 0 1 1 21 12z"/>
   </svg>
   <span>Ask</span>
 </button>
 
-<section class="chat-panel" id="chatPanel" role="dialog" aria-label="Campus assistant" hidden>
+<section class="chat-panel" id="chatPanel" role="dialog" aria-labelledby="chatTitle" hidden>
   <div class="chat-head">
-    <h2>Ask about the campus</h2>
+    <h2 id="chatTitle">Ask about the campus</h2>
+    <button type="button" class="chat-peek" aria-label="Show the whole conversation"></button>
+    <button type="button" class="chat-min" aria-label="Make the assistant smaller" title="Make smaller">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+    </button>
     <button type="button" class="chat-speak" aria-pressed="false" aria-label="Read answers aloud" title="Read answers aloud" hidden>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5L6 9H3v6h3l5 4V5z"/><path class="wave" d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>
     </button>
