@@ -118,7 +118,13 @@
    * the walker said them (either may be ''), or null when no start was given.
    */
   function splitRoute(t) {
-    var m = t.match(/^(.*?)\bfrom (.+?) (?:to|towards|and go to) (.+)$/);
+    // "I am at the canteen, where is the washroom" / "I'm near the Dome take me to ..."
+    var m = t.match(/^(?:i'?m|i am|im) (?:now |currently |standing )?(?:at|in|by|near|outside|inside) (.+?) (?:and |so )?((?:where|how|take|show|which|what|find|directions?|is there|any|nearest|closest|i need|i want|can you|tell me)\b.*)$/);
+    if (m) return { origin: m[1], dest: m[2] };
+    // "closest toilet to the library" / "nearest washroom near the Dome"
+    m = t.match(/^(.*?\b(?:nearest|closest)\b.*?) (?:to|near) (?!get\b|go\b|walk\b)(.+)$/);
+    if (m) return { origin: m[2], dest: m[1] };
+    m = t.match(/^(.*?)\bfrom (.+?) (?:to|towards|and go to) (.+)$/);
     if (m) return { origin: m[2], dest: m[1] + ' ' + m[3] };
     m = t.match(/^(.*?)\b(?:to|towards) (.+?) from (.+)$/);
     if (m) return { origin: m[3], dest: m[1] + ' ' + m[2] };
@@ -148,6 +154,7 @@
     var voiceTurn = false;       // the question being answered was spoken
     var stopListening = null;
     var routed = false;          // this reply drew a route
+    var keepStepFree = false;    // "wheelchair" with no place yet: keep Step-free for the next question
 
     function readAloud() { return voice.canSpeak && voice.pref('answers'); }
 
@@ -299,7 +306,7 @@
     function routeOptions(ctx) {
       var opt = {};
       if (ctx.origin) { opt.from = ctx.origin; opt.source = 'chat'; }
-      if (ctx.stepFree) opt.stepFree = true;
+      if (ctx.stepFree) { opt.stepFree = true; opt.stepFreeSource = 'chat'; }
       if (ctx.urgent) opt.urgent = true;
       return opt;
     }
@@ -494,30 +501,55 @@
     function washrooms(t, ctx) {
       var urgent = PATTERNS.urgent.test(t);
       var result = o.router.to({ nearestOf: 'washroom', label: 'Nearest washroom' }, routeOptions(ctx));
-      if (!result.ok) { refusal(result, { nearestOf: 'washroom', label: 'Nearest washroom' }); return; }
+      if (!result.ok) {
+        if (result.stepFree) { noStepFreeWashroom(ctx); return; }
+        refusal(result, { nearestOf: 'washroom', label: 'Nearest washroom' }); return;
+      }
       routed = true;
       lastRow = null;
       if (urgent) {
         add('bot', '<b>' + esc(result.destination) + '</b>: ' + result.metres + ' m ' + fromWords(result) + '. Follow the dashes.');
         return;
       }
+      add('bot', washroomList(result, ctx) + (result.arrived ? 'The ' + esc(result.destination) + ' is in the same building.'
+        : 'The route to the ' + esc(result.destination) + ' is on the map.') + locationHint(result));
+    }
+
+    /**
+     * Every washroom with its distance and how to get in, all from the router
+     * (the same access note the directions card shows). With Step-free on, only
+     * washrooms with a confirmed step-free route are ranked.
+     */
+    function washroomList(result, ctx) {
       var points = services.washroom.points;
       var list = points.map(function (p) {
-        var m = metresFrom({ svc: p.key, parent: p.parent, label: p.name }, ctx);
-        return { point: p, m: m };
-      }).sort(function (a, b) { return (a.point.name === result.destination ? -1 : 0) - (b.point.name === result.destination ? -1 : 0) ||
-        (a.m.ok ? a.m.metres : 1e9) - (b.m.ok ? b.m.metres : 1e9); });
-      var shortest = Math.min.apply(null, list.filter(function (x) { return x.m.ok; }).map(function (x) { return x.m.metres; }));
-      var label = result.metres <= shortest ? 'Nearest' : 'Best option';
-      add('bot', 'There are ' + points.length + ' washrooms on campus. Distances ' + fromWords(result) + ':' +
+        return { point: p, m: metresFrom({ svc: p.key, parent: p.parent, label: p.name }, ctx) };
+      });
+      var reachable = list.filter(function (x) { return x.m.ok; });
+      var top = list.filter(function (x) { return x.point.name === result.destination; })[0];
+      list.sort(function (a, b) { return (a === top ? -1 : b === top ? 1 : 0) || (a.m.ok ? a.m.metres : 1e9) - (b.m.ok ? b.m.metres : 1e9); });
+      var shortest = Math.min.apply(null, reachable.map(function (x) { return x.m.metres; }));
+      var label = result.stepFree ? 'Nearest step-free' : result.metres <= shortest ? 'Nearest' : 'Best option';
+      return 'There are ' + points.length + ' washrooms on campus. Distances ' + fromWords(result) +
+        (result.stepFree ? ' (Step-free on)' : '') + ':' +
         '<ul class="chat-list">' + list.map(function (x) {
-          var p = x.point, top = p.name === result.destination;
-          return '<li>' + (top ? '<span class="chat-tag">' + label + '</span> ' : '') + '<b>' + esc(p.name) + '</b> ' +
-            (x.m.ok ? x.m.metres + ' m' : '<i>' + (result.stepFree ? 'no confirmed step-free route' : 'no route mapped') + '</i>') +
-            '<br><small>' + esc(p.where) + '</small></li>';
+          var p = x.point;
+          return '<li>' + (x === top ? '<span class="chat-tag">' + label + '</span> ' : '') + '<b>' + esc(p.name) + '</b> ' +
+            (x.m.ok ? (x.m.metres ? x.m.metres + ' m' : 'in the same building') : '<i>' + (result.stepFree ? 'no confirmed step-free route' : 'no route mapped') + '</i>') +
+            (x.m.ok && x.m.note ? '<br><small>' + esc(x.m.note) + '</small>' : '') + '</li>';
         }).join('') + '</ul>' +
-        (label === 'Best option' ? '<p class="chat-alt">The closer one is up stairs or inside a teaching block, so I&rsquo;ve shown the ' + esc(result.destination) + '.</p>' : '') +
-        'The route to the ' + esc(result.destination) + ' is on the map.' + locationHint(result));
+        (label === 'Best option' ? '<p class="chat-alt">The closer one is up stairs or inside a teaching block, so I&rsquo;ve shown the ' + esc(result.destination) + '.</p>' : '');
+    }
+
+    /** Step-free on and no washroom has a confirmed step-free route: say so, and name the nearest overall. */
+    function noStepFreeWashroom(ctx) {
+      var overall = o.router.measure({ nearestOf: 'washroom', label: 'Nearest washroom' }, { from: ctx.origin, stepFree: false });
+      add('bot', 'No confirmed step-free washroom ' + (ctx.origin || !o.router.start().live ? 'from ' + esc(the(o.router.start().name)) : 'from where you are') + '.' +
+        (overall.ok ? ' The nearest overall is the <b>' + esc(overall.destination) + '</b> (' + overall.metres + ' m), which needs steps.' : '') +
+        '<div class="chat-acts">' + button('Show the route with steps', function () {
+          var again = o.router.to({ nearestOf: 'washroom', label: 'Nearest washroom' }, Object.assign(routeOptions(ctx), { stepFree: false }));
+          if (again.ok) { routed = true; add('bot', 'Here is the route with steps to the ' + esc(again.destination) + ': <b>' + again.metres + ' m</b>.'); }
+        }) + '</div>', 'warn');
     }
 
     /** Food: the Canteen and the Cafeteria together, nearest first. */
@@ -549,6 +581,32 @@
         }
       }
       add('bot', html);
+      return true;
+    }
+
+    /** The food places with their distances from the start, nearest first. */
+    function foodPlaces(ctx) {
+      return ((groups.food && groups.food.members) || []).map(function (mem) {
+        var req = mem.room ? { place: mem.place, room: mem.room } : { place: mem.place };
+        var name = mem.room ? mem.room.split(',')[0] : places[mem.place].name;
+        return { mem: mem, req: req, name: name, m: metresFrom(req, ctx) };
+      }).sort(function (a, b) { return (a.m.ok ? a.m.metres : 1e9) - (b.m.ok ? b.m.metres : 1e9); });
+    }
+
+    /** "How do I get to the cafeteria from the Dome": directions to that one place. */
+    function namedFood(name, ctx) {
+      var list = foodPlaces(ctx);
+      var target = list.filter(function (x) { return x.name.toLowerCase() === name; })[0];
+      if (!target) return false;
+      var closer = list.filter(function (x) { return x !== target && x.m.ok && target.m.ok && x.m.metres < target.m.metres; })[0];
+      var result = o.router.to(target.req, routeOptions(ctx));
+      if (!result.ok) { refusal(result, target.req); return true; }
+      routed = true;
+      lastRow = null;
+      add('bot', (result.stepFree ? '<b>Step-free route</b> ' : 'Directions ') + fromWords(result) + ' to ' + esc(result.spoken) + ': <b>' +
+        result.metres + ' m</b>, ' + walk(result.minutes) + '. The dashes on the map show the way.' +
+        (closer ? '<div class="chat-acts">' + button('Or the ' + closer.name + ' is closer (' + closer.m.metres + ' m)', function () { goTo(closer, ctx); }) + '</div>' : '') +
+        locationHint(result));
       return true;
     }
 
@@ -586,13 +644,14 @@
 
     function stepFreeOnly(ctx) {
       var showing = o.router.showing();
+      keepStepFree = true;            // the next question ("the library") is the destination
       if (showing) {
-        var r = o.router.setStepFree(true);
+        var r = o.router.setStepFree(true, 'chat');
         if (r && r.ok) { routed = true; add('bot', 'Step-free is on. <b>Step-free route</b> ' + fromWords(r) + ' to ' + esc(r.spoken) + ': <b>' + r.metres + ' m</b>, ' + walk(r.minutes) + '.'); }
         else if (r) refusal(r, showing.request);
         return;
       }
-      o.router.setStepFree(true);
+      o.router.setStepFree(true, 'chat');
       add('bot', 'Step-free is on, so I&rsquo;ll only show routes confirmed to have no steps. Where would you like to go?' + chips(SUGGEST));
     }
 
@@ -630,8 +689,17 @@
       }
       if (intent === 'thanks') return add('bot', one(['You&rsquo;re welcome!', 'Anytime.', 'Happy to help.']));
 
-      // Where the walk starts, when they said so ("from the Dome to the canteen").
+      // Step-free asked for in an earlier message was for that answer only. A
+      // new question without step-free words drops it (a ticked box stays).
       var ctx = {};
+      var accessAsked = PATTERNS.access.test(t);
+      if (!/^(ack|yes|no|bye|who|arrived|door)$/.test(intent) && !accessAsked) {
+        if (keepStepFree && o.router.stepFreeSource() === 'chat') ctx.stepFree = true;   // answering "where to?" after "wheelchair"
+        else o.router.dropMessageStepFree();
+        keepStepFree = false;
+      }
+
+      // Where the walk starts, when they said so ("from the Dome to the canteen").
       var parts = splitRoute(t);
       var notes = '';
       var dest = t;
@@ -646,9 +714,9 @@
       if (PATTERNS.offTopic.test(t) && !lookup(t.replace(PATTERNS.offTopic, ' '))) return noMatch(text);
 
       // Step-free words: switch it on and answer about the route, keeping both ends.
-      if (PATTERNS.access.test(t)) {
+      if (accessAsked) {
         ctx.stepFree = true;
-        if (!o.router.showing()) o.router.setStepFree(true);    // before any distances are measured
+        if (!o.router.showing()) o.router.setStepFree(true, 'chat');    // before any distances are measured
         dest = dest.replace(PATTERNS.access, ' ').replace(/\b(user|users|access|accessible|route|path|way|friendly|without|no|with|using|use|i use|i'?m in|in a|a|i have|i need)\b/g, ' ').replace(/\s+/g, ' ').trim();
         if (!GSL.search.keyWords(placeWords(dest)).length) {
           if (ctx.origin) o.router.startAtPlace(ctx.origin, 'chat');
@@ -671,7 +739,12 @@
 
       // "Nearest washroom" compares them all; a named one ("East Wing Washroom") goes straight there.
       if (PATTERNS.washroom.test(dest) && !/\b(east|west|main) (wing )?(washroom|toilet)/.test(dest)) return washrooms(t, ctx);
-      if (PATTERNS.food.test(dest) && food(dest, intent, ctx)) return;
+      // "canteen" / "cafeteria" by name in a route question: straight there.
+      // The list of places to eat is for "food", "eat", "lunch", "hungry"...
+      var namedPlace = dest.match(/\b(canteen|cafeteria)\b/);
+      var routeAsk = /^(directions|howfar|nearest)$/.test(intent) || ctx.origin || ctx.stepFree;
+      if (namedPlace && routeAsk && namedFood(namedPlace[1], ctx)) return;
+      if (PATTERNS.food.test(dest) && !namedPlace && food(dest, intent, ctx)) return;
 
       if (!GSL.search.keyWords(placeWords(dest).replace(/\b(it|there|that|this)\b/g, ' ')).length) {
         // "how far is it?" / "take me there": the place we were just talking about.
@@ -682,7 +755,7 @@
         if (ctx.origin) {
           // Only a start ("from the Dome"): use it for the route on screen, or ask where to.
           var name = o.router.startAtPlace(ctx.origin, 'chat');
-          var r = o.router.showing() ? o.router.setStepFree(o.router.stepFree()) : null;
+          var r = o.router.showing() ? o.router.setStepFree(o.router.stepFree(), o.router.stepFreeSource()) : null;
           if (r && r.ok) { routed = true; return add('bot', 'Okay, starting from ' + esc(the(name)) + '. ' + esc(cap(r.spoken)) + ' is <b>' + r.metres + ' m</b> from there.'); }
           return add('bot', 'Okay, starting from ' + esc(the(name)) + '. Where would you like to go?' + chips(SUGGEST));
         }

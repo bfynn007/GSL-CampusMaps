@@ -564,6 +564,10 @@
     var lastRun = 0;
     var pending = null;     // timer for a fix that arrived inside the throttle gap
     var stepFree = false;   // only confirmed step-free links and doors
+    // Who switched it on: 'user' (ticked the box: kept until they untick it) or
+    // 'chat' (asked for in a message: that answer only, reset by the next
+    // unrelated question or when the directions are closed).
+    var stepFreeSource = '';
     var startPick = DEFAULT_START;   // where to start from when there is no live position
     var startSource = '';   // 'chat' when the assistant set From from the walker's message
     var stepsOpen = false;  // keep the step list open across refreshes
@@ -622,7 +626,13 @@
     }
 
     function stepFreeBox() {
-      return '<label class="r-opt"><input type="checkbox" class="r-stepfree"' + (stepFree ? ' checked' : '') + '> Step-free</label>';
+      return '<label class="r-opt"><input type="checkbox" class="r-stepfree"' + (stepFree ? ' checked' : '') + '> Step-free</label>' +
+        (stepFree && stepFreeSource === 'chat' ? '<span class="r-src">Step-free on (from your message)</span>' : '');
+    }
+
+    function setStepFreeState(on, source) {
+      stepFree = !!on;
+      stepFreeSource = stepFree ? (source || 'user') : '';
     }
 
     function optionsRow(live) {
@@ -827,10 +837,45 @@
         { leadMetres: result.snapped ? result.snapped.offMetres : 0, leaving: leaving, endVia: endVia ? places[endVia].name : '', building: destination });
       // The total is the sum of the steps as shown, so they always agree.
       var total = steps.length ? steps.reduce(function (sum, s) { return sum + s.m; }, 0) : Math.round(best.m);
+      var access = accessNote(act, endDoor);
       return Object.assign(result, {
         ok: true, destination: destination, arrived: arrived, steps: steps, total: total,
-        minutes: Math.max(1, Math.round(total / WALK_M_PER_MIN))
+        minutes: Math.max(1, Math.round(total / WALK_M_PER_MIN)), note: access.text, noteKind: access.kind,
+        upstairs: access.upstairs, point: access.point
       });
+    }
+
+    /**
+     * How the walker gets in, in one line, from the door the route ends at and
+     * the floor of what they're going to. Both the directions card and the
+     * assistant's lists use this, so the two can never disagree.
+     * @returns {{text:string, kind:string, upstairs:boolean, point:object|null}}
+     *   kind 'ok' (confirmed step-free), 'info', or '' (nothing to say)
+     */
+    function accessNote(act, door) {
+      var keys = act.target.svcKeys || (act.target.svc ? [act.target.svc] : []);
+      var point = keys.length ? pointVia(door, keys) || servicePoint(keys[0]) : null;
+      var upstairs = !!(point && point.upstairs) || !!(act.target.floor && act.target.floor !== 'ground');
+      var via = (door.serves || []).filter(function (key) { return places[key]; })[0];
+      var viaName = via ? the(places[via].name) : '';
+      var text = '', kind = '';
+      if (stepFree) {
+        kind = 'ok';
+        text = 'Step-free route' + (door.step === 'ramp' && via ? ', in by ' + viaName : door.step === 'ramp' ? ', using the ramp' : '') +
+          (upstairs && door.reaches === 'all' ? '. The upper floors are reached without stairs from there.' : '.');
+      } else if (upstairs && point) {
+        kind = 'info';
+        text = door.reaches === 'all' && via
+          ? 'Upstairs: by the stairs inside, or without stairs from ' + viaName + '.'
+          : 'Upstairs: take the stairs inside.';
+      } else if (doorStepFree(door) === false) {
+        kind = 'info';
+        text = 'There are steps at this entrance.';
+      } else if (point && point.indoor && places[point.parent]) {
+        kind = 'info';
+        text = 'Ground floor, inside ' + the(places[point.parent].name) + '.';
+      }
+      return { text: text, kind: kind, upstairs: upstairs, point: point };
     }
 
     /** Work out and show the route; returns a short summary for callers. */
@@ -869,24 +914,12 @@
       svg.style.display = '';
       if (o.onRoute) o.onRoute(best.path.concat(snapped ? [start.xy] : []));
 
-      var targetKeys = active.target.svcKeys || (active.target.svc ? [active.target.svc] : []);
-      var point = targetKeys.length ? pointVia(door, targetKeys) || servicePoint(targetKeys[0]) : null;
-      var upstairs = !!(point && point.upstairs) || (active.target.floor && active.target.floor !== 'ground');
-      var via = (door.serves || []).filter(function (key) { return places[key]; })[0];
+      var point = r.point;
 
       // Access, in one line that is always there (so the controls below don't jump).
-      var access;
-      if (stepFree) {
-        access = '<span class="r-access ok">' + GSL.icons.CHECK + 'Step-free route' +
-          (door.step === 'ramp' && via ? ', in by ' + esc(the(places[via].name)) : door.step === 'ramp' ? ', using the ramp' : '') +
-          (upstairs && door.reaches === 'all' ? '. Every floor can be reached without stairs from here.' : '.') + '</span>';
-      } else if (upstairs && point) {
-        access = '<span class="r-access">Upstairs: take the stairs inside.</span>';
-      } else if (doorStepFree(door) === false) {
-        access = '<span class="r-access">There are steps at this entrance.</span>';
-      } else {
-        access = '<span class="r-access blank" aria-hidden="true">&nbsp;</span>';
-      }
+      var access = r.note
+        ? '<span class="r-access ' + r.noteKind + '">' + (r.noteKind === 'ok' ? GSL.icons.CHECK : '') + esc(r.note) + '</span>'
+        : '<span class="r-access blank" aria-hidden="true">&nbsp;</span>';
       var inside = active.listing && active.room
         ? '<span class="r-in">' + esc(active.listing) + ': ' + esc(roomPhrase(active.room)) + '</span>' : '';
       var list = r.steps;
@@ -917,7 +950,7 @@
       });
       var fromPlace = !start.live && routes.nodes[start.id] && places[routes.nodes[start.id].place];
       return { ok: true, metres: r.total, minutes: r.minutes, destination: r.destination, spoken: spoken, arrived: r.arrived,
-        live: start.live, from: fromPlace ? fromPlace.name : '', stepFree: stepFree,
+        live: start.live, from: fromPlace ? fromPlace.name : '', stepFree: stepFree, stepFreeSource: stepFreeSource, note: r.note,
         steps: list.map(function (t) { return t.text; }), stepMetres: list.map(function (t) { return t.m; }) };
     }
 
@@ -1000,6 +1033,7 @@
      *   from: start at this place (by id) when there is no live position;
      *   source 'chat' shows "from your message" beside From; urgent styles the
      *   route for an emergency; stepFree switches Step-free on or off first
+     *   (stepFreeSource 'chat' when a message asked for it: that answer only)
      */
     function to(request, opt) {
       opt = opt || {};
@@ -1009,7 +1043,7 @@
         return { ok: false, kind: made.hazard ? 'hazard' : made.restricted ? 'restricted' : 'missing', text: made.error };
       }
       if (opt.from) setStart(opt.from, opt.source);
-      if (opt.stepFree !== undefined) stepFree = !!opt.stepFree;
+      if (opt.stepFree !== undefined) setStepFreeState(opt.stepFree, opt.stepFreeSource);
       heard = { started: false, arrived: false, turns: {} };
       active = Object.assign(made, { urgent: !!opt.urgent });
       return compute(false);
@@ -1020,16 +1054,20 @@
      * @returns {{ok:boolean, metres?:number, destination?:string, kind?:string, text?:string}}
      */
     function measure(request, opt) {
+      opt = opt || {};
       var made = targetFor(request);
       if (made.error) return { ok: false, text: made.error };
-      var keepPick = startPick;
-      if (opt && opt.from) {
+      var keepPick = startPick, keepSF = stepFree;
+      if (opt.from) {
         var choice = startChoices.filter(function (c) { return c.place === opt.from; })[0];
         if (choice) startPick = choice.node;
       }
+      if (opt.stepFree !== undefined) stepFree = !!opt.stepFree;
       var r = routeFor(made);
-      startPick = keepPick;
-      return r.ok ? { ok: true, metres: r.total, minutes: r.minutes, destination: r.destination } : { ok: false, kind: r.kind, text: r.text };
+      startPick = keepPick; stepFree = keepSF;
+      return r.ok
+        ? { ok: true, metres: r.total, minutes: r.minutes, destination: r.destination, note: r.note, noteKind: r.noteKind, upstairs: r.upstairs }
+        : { ok: false, kind: r.kind, text: r.text };
     }
 
     /**
@@ -1043,6 +1081,7 @@
       active = null;
       startPick = DEFAULT_START;
       startSource = '';
+      if (stepFreeSource === 'chat') setStepFreeState(false);     // a message's Step-free was for that route only
       if (pending) { clearTimeout(pending); pending = null; }
       hideLine(); say('');
       announce('Directions closed.');
@@ -1068,10 +1107,10 @@
 
     o.bar.addEventListener('click', function (event) {
       if (event.target.closest('.route-clear')) clear();
-      else if (event.target.closest('.r-with-steps')) { stepFree = false; compute(false); }
+      else if (event.target.closest('.r-with-steps')) { setStepFreeState(false); compute(false); }
     });
     o.bar.addEventListener('change', function (event) {
-      if (event.target.classList.contains('r-stepfree')) { stepFree = event.target.checked; compute(false); }
+      if (event.target.classList.contains('r-stepfree')) { setStepFreeState(event.target.checked, 'user'); compute(false); }
       else if (event.target.classList.contains('r-from-pick')) { startPick = event.target.value; startSource = ''; compute(false); }
       else if (event.target.classList.contains('r-voice')) {
         GSL.voice.pref('guide', event.target.checked);
@@ -1104,8 +1143,16 @@
       start: function () { return { name: startName(), live: !!(o.locator && o.locator.position()), source: startSource }; },
       /** The destination being shown, or null. */
       showing: function () { return active ? { label: active.label, request: active } : null; },
-      setStepFree: function (on) { stepFree = !!on; if (active) return compute(false); return null; },
+      /** Switch Step-free; source 'user' (default) or 'chat'. Recomputes the route on screen. */
+      setStepFree: function (on, source) { setStepFreeState(on, source); if (active) return compute(false); return null; },
       stepFree: function () { return stepFree; },
+      stepFreeSource: function () { return stepFreeSource; },
+      /** The next unrelated question: drop a Step-free that only a message asked for. */
+      dropMessageStepFree: function () {
+        if (stepFreeSource !== 'chat') return null;
+        setStepFreeState(false);
+        return active ? compute(false) : null;
+      },
       /** Every place From can be set to: [{ place, name }]. */
       startChoices: function () { return startChoices.map(function (c) { return { place: c.place, name: c.name }; }); }
     };
