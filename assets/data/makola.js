@@ -11,6 +11,17 @@
  *   open   open ground people walk across (parking, seating, the gate, the
  *          ramp). Anything without it is treated as a building that a route
  *          line must not cut through.
+ *   audience  who may go there: 'public' (the default when absent), 'student'
+ *          or 'staff'. Staff-only places are left out of student search and
+ *          chat results. Only places the school has marked out of bounds are
+ *          'staff'; nothing else is assumed.
+ *   hazard true for a hazard (a building site), not a destination: shown as a
+ *          warning, with no Directions and never offered as a route target.
+ *   hours  opening times. null = not known yet; the assistant says so and
+ *          offers a next step instead of guessing.
+ *
+ * Step-free facts (which doors and floors can be reached without steps) live
+ * with the doors in makola-routes.js.
  *
  * services
  *   Emergency services get their own layer: one button each, their own colour,
@@ -42,7 +53,7 @@ window.GSL.campus = {
       name: 'Entrance Construction', near: 'Main Entrance', pin: [690, 106],
       shape: '674,44 730,78 720,116 687,131 649,100 650,75',
       desc: 'A smaller ongoing construction site in the upper entrance corner. Access is restricted.',
-      restricted: true,
+      restricted: true, hazard: true,
       also: ['Brown roof', 'Building site']
     },
 
@@ -55,11 +66,12 @@ window.GSL.campus = {
     },
 
     'car-park': {
-      name: 'Car Park', near: 'Shaded Seating Area', pin: [720, 182],
+      // Named "Forecourt" so it can't be confused with the Main Car Park.
+      name: 'Forecourt Car Park', near: 'Shaded Seating Area', pin: [720, 182],
       open: true,
       shape: '624,155 641,138 748,139 811,193 798,207 748,231 731,248',
       desc: 'Open parking on the entrance forecourt: the row of bays beside the Shaded Seating Area and the second row on the far side of the low wall, with the driveway between them.',
-      also: ['Parking area', 'Parking bays', 'Visitor parking']
+      also: ['Car Park', 'Forecourt', 'Parking area', 'Parking bays', 'Visitor parking']
     },
 
     'main-car-park': {
@@ -71,6 +83,7 @@ window.GSL.campus = {
     },
 
     'canteen': {
+      hours: null,     // TODO: opening times not supplied yet
       name: 'Canteen', near: 'Main Washroom & Stores Block', pin: [903, 300],
       shape: '837,178 968,278 958,375 851,373 850,244',
       desc: 'The campus canteen, serving meals and refreshments through the day. The Campus Clinic shares the same roof, at the far end of the block.',
@@ -79,6 +92,7 @@ window.GSL.campus = {
     },
 
     'washroom-stores-block': {
+      hours: null,     // TODO: opening times not supplied yet
       name: 'Main Washroom & Stores Block', near: 'Canteen', pin: [1012, 330],
       shape: '974,268 1058,336 1050,374 971,374 972,312',
       desc: 'Student washrooms on the ground floor, with the procurement and stores units on the upper floor.',
@@ -87,6 +101,7 @@ window.GSL.campus = {
     },
 
     'library-block': {
+      hours: null,     // TODO: opening times not supplied yet
       name: 'Library & Academic Block', near: 'Administration Block', pin: [1020, 440],
       shape: '858,387 1062,386 1064,454 1036,468 1000,457 965,466 930,456 893,466 858,454',
       desc: 'The main teaching and library building. This is a working label; the official building name is still to be confirmed.',
@@ -113,6 +128,7 @@ window.GSL.campus = {
     },
 
     'administration-block': {
+      hours: null,     // TODO: opening times not supplied yet
       name: 'Administration Block', near: 'Justice Fountain', pin: [835, 590],
       shape: '810,479 863,479 881,514 881,662 866,698 866,867 805,867 805,698 789,662 789,514',
       desc: 'Registry and administrative services, with classrooms on the first floor.',
@@ -125,6 +141,7 @@ window.GSL.campus = {
         'Finance Unit, ground floor, in the long rectangular wing',
         'Part Two Classroom, first floor',
         'Post Call Classroom, first floor',
+        'Hall, first floor, above the Finance Unit wing (short courses and events are sometimes held here)',
         'Walkway to the Library & Academic Block, first floor'
       ],
       also: ['Registry', 'Records', 'Finance', 'Admin', 'Part two', 'Post call']
@@ -141,11 +158,12 @@ window.GSL.campus = {
       name: 'Restricted Access Building', near: 'Justice Fountain', pin: [1081, 518],
       shape: '1061,479 1093,479 1093,558 1061,558',
       desc: 'The building on the far right of the pool. Students do not have access.',
-      restricted: true,
+      restricted: true, audience: 'staff',
       also: ['No entry', 'Staff only', 'Restricted']
     },
 
     'the-dome': {
+      hours: null,     // TODO: opening times not supplied yet
       name: 'The Dome', near: 'Justice Fountain', pin: [1001, 740],
       shape: '923,588 1079,589 1080,871 922,871',
       desc: 'The large domed building facing the fountain. Pre-Bar classes are held here.',
@@ -161,6 +179,7 @@ window.GSL.campus = {
     },
 
     'services-block': {
+      hours: null,     // TODO: opening times not supplied yet
       name: 'Services Block', near: 'Management Car Park', pin: [624, 730],
       shape: '603,704 644,704 644,868 603,868',
       desc: 'Three service units arranged from top to bottom along the western path.',
@@ -169,6 +188,7 @@ window.GSL.campus = {
     },
 
     'southern-student-services': {
+      hours: null,     // TODO: opening times not supplied yet
       name: 'Southern Student Services', near: 'Services Block', pin: [683, 916],
       shape: '618,880 748,880 748,949 618,949',
       desc: 'Three student services in a row, running left to right across the block.',
@@ -195,6 +215,7 @@ window.GSL.campus = {
     { say: ['staff room', 'common room'], place: 'administration-block', room: 'Staff Common Room, ground floor' },
     { say: ['part 2', 'part two class', 'part two lecture'], place: 'administration-block', room: 'Part Two Classroom, first floor' },
     { say: ['post call', 'postcall'], place: 'administration-block', room: 'Post Call Classroom, first floor' },
+    { say: ['short course', 'short courses', 'event', 'events', 'programme', 'program', 'hall above finance'], place: 'administration-block', room: 'Hall, first floor, above the Finance Unit wing (short courses and events are sometimes held here)' },
     { say: ['part 1', 'part one class', 'part one lecture', 'first year'], place: 'library-block', room: 'Part One Classroom, first floor' },
     { say: ['library', 'books to borrow', 'study', 'reading'], place: 'library-block', room: 'Main Library, third floor' },
     { say: ['quiet place to read', 'reading room'], place: 'library-block', room: 'Reading Room, third floor' },
@@ -226,6 +247,7 @@ window.GSL.campus = {
         key: 'clinic', name: 'Campus Clinic', parent: 'canteen', pin: [904, 364],
         shape: '879,322 930,322 931,371 878,371',
         desc: 'First aid and campus health services.',
+        hours: null,     // TODO: opening times not supplied yet
         where: 'Under the same roof as the Canteen, at the far end of the block. Take the path that runs behind the Library & Academic Block toward the Main Washroom. The clinic is on your right at the end of that stretch.'
       }]
     },

@@ -16,3 +16,8 @@ desktop.ini
 
 # Local deployment settings
 .env
+
+# Test tooling
+tests/node_modules/
+tests/output/
+tests/probe.mjs

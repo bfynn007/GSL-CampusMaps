@@ -15,6 +15,23 @@
 .layer img{display:block; width:100%; height:auto; filter:saturate(.84) contrast(1.03)}
 .layer svg.shapes{position:absolute; inset:0; width:100%; height:100%}
 
+/* ---------- zoom and pan (makola-map.js sets the transform and --z) ----------
+   Pins are counter-scaled so they keep their size and stay anchored by the tip. */
+.layer{transform-origin:0 0}
+.layer.glide{transition:transform .38s var(--ease)}
+.layer .pin{transform-origin:50% 100%; transform:translate(-50%,-100%) scale(calc(1 / var(--z, 1)))}
+.canvas.zoomed{touch-action:none; cursor:grab}
+.whole-map{
+  position:absolute; top:21px; left:21px; z-index:20;
+  display:inline-flex; align-items:center; gap:7px; min-height:44px; padding:8px 14px;
+  font:inherit; font-size:13px; font-weight:650; color:var(--green-700);
+  background:var(--surface); border:1.5px solid var(--line); border-radius:99px;
+  box-shadow:var(--shadow-md); cursor:pointer;
+}
+.whole-map[hidden]{display:none}
+.whole-map svg{width:18px; height:18px}
+@media(prefers-reduced-motion:reduce){ .layer.glide{transition:none} }
+
 /* ---------- traced building footprints ---------- */
 .shape{
   fill:transparent; stroke:transparent; stroke-width:4; stroke-linejoin:round;
@@ -109,6 +126,10 @@
 .pin.tone-blue:hover .chip,.pin.tone-blue:focus-visible .chip,
 .pin.tone-blue.hot .chip,.pin.tone-blue.on .chip{background:#2b6b96; color:#fff; border-color:#1d4b6d; text-shadow:none}
 .pin.tone-red.on .arrow .body,.pin.tone-blue.on .arrow .body{stroke-width:2.2}
+.pin.tone-hazard .arrow .body,.pin.tone-hazard:hover .arrow .body,.pin.tone-hazard.hot .arrow .body,.pin.tone-hazard.on .arrow .body{fill:url(#gradGold)}
+.pin.tone-hazard .chip{color:#5c3a00}
+.pin.tone-hazard:hover .chip,.pin.tone-hazard:focus-visible .chip,.pin.tone-hazard.hot .chip,.pin.tone-hazard.on .chip{background:#8a5f1c; border-color:#5c3a00; color:#fff}
+.shape.on[data-id="entrance-construction"]{fill:rgba(210,148,51,.35); stroke:#b7791f}
 .pin.tone-red  .ring{border-color:#b3352d}
 .pin.tone-blue .ring{border-color:#2b6b96}
 
@@ -125,6 +146,11 @@
 
 .fact.tally{color:var(--gold-700); background:#f8ecd8}
 .fact.warn{color:#8a3a2f; background:#f6e2dd}
+/* A hazard (building site) is a warning, not a destination. */
+.fact.hazard{color:#5c3a00; background:#ffe3a3; font-weight:650}
+.info.hazard{border:2px solid #b7791f; border-top-width:6px}
+#list .glyph.hazard{background:#ffe3a3; color:#5c3a00}
+#list .hazard-note{color:#7a4d00; font-weight:600}
 .fact.clinic{color:#8a251f; background:#fbeae8}
 .fact.wc{color:#1d4b6d; background:#e8f1f8}
 

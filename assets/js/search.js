@@ -18,6 +18,11 @@
  *
  * Every row comes from the campus data, so a match can only ever be a place
  * that exists. There is no free-text answer anywhere in here.
+ *
+ * Staff-only places (`audience: 'staff'`) are left out of idle() and query()
+ * unless the caller passes { includeStaff: true } (the assistant does, so it
+ * can say "Students don't have access" instead of "I don't know").
+ * Rows also carry `audience` and `hazard` so the list can style them.
  */
 (function (GSL) {
   'use strict';
@@ -125,11 +130,13 @@
       });
     });
 
+    function audienceOf(id) { return places[id].audience || 'public'; }
     function placeRow(id, score) {
-      return { id: id, label: places[id].name, sub: null, kind: 'place', score: score };
+      return { id: id, label: places[id].name, sub: null, kind: 'place', score: score,
+        audience: audienceOf(id), hazard: !!places[id].hazard };
     }
     function roomRow(id, room, score) {
-      return { id: id, label: room, sub: places[id].name, kind: 'room', score: score };
+      return { id: id, label: room, sub: places[id].name, kind: 'room', score: score, audience: audienceOf(id) };
     }
     function serviceRow(entry, score) {
       return {
@@ -173,13 +180,17 @@
       };
     }
 
-    function idle() {
-      return Object.keys(places).map(function (id) { return placeRow(id, 0); });
+    function visible(rows, opts) {
+      return opts && opts.includeStaff ? rows : rows.filter(function (r) { return r.audience !== 'staff'; });
     }
 
-    function query(text) {
+    function idle(opts) {
+      return visible(Object.keys(places).map(function (id) { return placeRow(id, 0); }), opts);
+    }
+
+    function query(text, opts) {
       var typed = words(text);
-      if (!typed.length) return idle();
+      if (!typed.length) return idle(opts);
       var found = {};
 
       function keep(row, score) {
@@ -207,7 +218,7 @@
         if (best) keep(c.row, 30 + Math.round(best / 4));
       });
 
-      return Object.keys(found).map(function (k) { return found[k]; })
+      return visible(Object.keys(found).map(function (k) { return found[k]; }), opts)
         .sort(function (a, b) { return b.score - a.score || a.label.length - b.label.length || a.label.localeCompare(b.label); })
         .slice(0, 12);
     }

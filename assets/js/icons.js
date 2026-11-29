@@ -50,6 +50,12 @@ window.GSL.icons = {
       '<rect x="4" y="10.5" width="16" height="10.5" rx="2"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5"/>' +
     '</svg>',
 
+  /* Warning triangle, for hazards such as a building site. */
+  WARN:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '<path d="M10.3 3.9 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9.5v4.5M12 17.4v.1"/>' +
+    '</svg>',
+
   /* Medical cross, for the clinic service. */
   CROSS:
     '<svg viewBox="0 0 24 24" aria-hidden="true">' +

@@ -57,7 +57,7 @@
     return map.pinHtml({
       id: entry[0], name: entry[1].name,
       xPercent: position.x, yPercent: position.y,
-      index: i, ring: true
+      index: i, ring: true, className: entry[1].hazard ? 'tone-hazard' : ''
     });
   }).join('');
 
@@ -80,7 +80,7 @@
   var rows = [];
   var activeRow = -1;
 
-  badge.textContent = Object.keys(PLACES).length;
+  badge.textContent = finder.idle().length;     // what a student can look up (staff-only places left out)
 
   /** Redraw the dropdown list for the current search term. */
   function renderList() {
@@ -107,10 +107,12 @@
         (row.svc ? ' data-service="' + esc(row.svc.service) + '" data-point="' + esc(row.svc.key) + '"' +
           ' data-label="' + esc(row.svc.label || '') + '"' : '') +
         (current ? ' aria-current="true" aria-selected="true"' : ' aria-selected="false"') + '>' +
-          '<span class="glyph">' + (row.kind === 'service' ? (row.svc.service === 'clinic' ? GSL.icons.CROSS : GSL.icons.WC)
+          '<span class="glyph' + (row.hazard ? ' hazard' : '') + '">' + (row.hazard ? GSL.icons.WARN
+            : row.kind === 'service' ? (row.svc.service === 'clinic' ? GSL.icons.CROSS : GSL.icons.WC)
             : row.kind === 'room' ? GSL.icons.DOOR : GSL.icons.PIN) + '</span>' +
           '<span class="txt"><b>' + esc(row.label) + '</b>' +
-          (row.sub ? '<small>' + (row.kind === 'room' ? 'in ' : '') + esc(row.sub) + '</small>' : '') + '</span>' +
+          (row.hazard ? '<small class="hazard-note">Hazard: access restricted</small>'
+            : row.sub ? '<small>' + (row.kind === 'room' ? 'in ' : '') + esc(row.sub) + '</small>' : '') + '</span>' +
         '</button></li>';
     }).join('');
   }
@@ -169,14 +171,102 @@
     if (svc) {
       if (activeService !== svc.service) setService(svc.service);
       if (svc.key.indexOf('nearest:') === 0) router.to({ nearestOf: svc.service, label: svc.label });
-      else selectService(svc.key);
+      else { zoomTo(SVC_POINTS[svc.key].pin); selectService(svc.key); }
       canvas.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       return;
     }
     if (activeService) setService(null);
+    zoomTo(PLACES[id].pin);
     select(id, room, true);
     canvas.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
+
+  // ---- zoom and pan ----------------------------------------------------------
+  /*
+   * The plan can be zoomed onto a place (picked from the list) or onto a route.
+   * .layer is scaled and moved with one transform, so pins, footprints, the
+   * route line and the blue dot all stay on the plan; pins are counter-scaled
+   * in CSS (--z) so they keep their size. While zoomed the plan can be dragged,
+   * and "Whole map" goes back. The visible area never leaves the campus crop.
+   */
+  var layer = canvas.querySelector('.layer');
+  var view = { s: 1, tx: 0, ty: 0 };
+  var wholeBtn = document.createElement('button');
+  wholeBtn.type = 'button';
+  wholeBtn.className = 'whole-map';
+  wholeBtn.hidden = true;
+  wholeBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span>Whole map</span>';
+  canvas.appendChild(wholeBtn);
+
+  function zoomScale() { return window.matchMedia(map.SHEET_BREAKPOINT).matches ? 2.2 : 1.7; }
+
+  function applyView(animate) {
+    var bl = layer.offsetLeft, bt = layer.offsetTop;
+    var cw = canvas.clientWidth, ch = canvas.clientHeight;
+    var s = view.s;
+    if (s <= 1.001) { view.s = s = 1; view.tx = view.ty = 0; }
+    // Keep the visible box inside the area the unzoomed map shows.
+    view.tx = Math.min((s - 1) * bl, Math.max((1 - s) * (cw - bl), view.tx));
+    view.ty = Math.min((s - 1) * bt, Math.max((1 - s) * (ch - bt), view.ty));
+    layer.classList.toggle('glide', !!animate);
+    layer.style.transform = s === 1 ? '' : 'translate(' + view.tx.toFixed(1) + 'px,' + view.ty.toFixed(1) + 'px) scale(' + s.toFixed(3) + ')';
+    layer.style.setProperty('--z', s.toFixed(3));
+    canvas.classList.toggle('zoomed', s > 1);
+    wholeBtn.hidden = s === 1;
+  }
+
+  /** Centre the map on a plan point at the given scale. */
+  function zoomTo(xy, scale) {
+    view.s = scale || zoomScale();
+    view.tx = canvas.clientWidth / 2 - layer.offsetLeft - view.s * xy[0] / PLAN.width * layer.offsetWidth;
+    view.ty = canvas.clientHeight / 2 - layer.offsetTop - view.s * xy[1] / PLAN.height * layer.offsetHeight;
+    applyView(true);
+  }
+
+  /** Zoom so every plan point in the list is in view (used for routes). */
+  function fitTo(points) {
+    if (!points || !points.length) return;
+    var xs = points.map(function (p) { return p[0]; }), ys = points.map(function (p) { return p[1]; });
+    var x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs);
+    var y0 = Math.min.apply(null, ys), y1 = Math.max.apply(null, ys);
+    var w = (x1 - x0) * layer.offsetWidth / PLAN.width, h = (y1 - y0) * layer.offsetHeight / PLAN.height;
+    var pad = 60;
+    var s = Math.max(1, Math.min(zoomScale(), canvas.clientWidth / (w + pad * 2), canvas.clientHeight / (h + pad * 2)));
+    zoomTo([(x0 + x1) / 2, (y0 + y1) / 2], s);
+  }
+
+  function resetView() { view.s = 1; applyView(true); }
+
+  wholeBtn.addEventListener('click', function (event) { event.stopPropagation(); resetView(); });
+  window.addEventListener('resize', function () { applyView(false); });
+  // Keep the desktop details card beside its pointer once the zoom settles.
+  layer.addEventListener('transitionend', function (event) {
+    if (event.target !== layer) return;
+    var open = selected || svcSelected;
+    if (open && pinOf(open)) map.placeCard(canvas, pinOf(open), info);
+  });
+
+  // Drag to pan while zoomed. A drag never counts as a tap on a pin.
+  var drag = null, dragged = false;
+  canvas.addEventListener('pointerdown', function (event) {
+    if (view.s === 1 || event.button > 0 || event.target.closest('.info,.svc-bar,.notes,.whole-map')) return;
+    drag = { x: event.clientX, y: event.clientY, tx: view.tx, ty: view.ty, id: event.pointerId };
+    dragged = false;
+  });
+  canvas.addEventListener('pointermove', function (event) {
+    if (!drag || event.pointerId !== drag.id) return;
+    var dx = event.clientX - drag.x, dy = event.clientY - drag.y;
+    if (!dragged && Math.hypot(dx, dy) < 6) return;
+    if (!dragged) { dragged = true; try { canvas.setPointerCapture(drag.id); } catch (e) { /* already released */ } }
+    view.tx = drag.tx + dx; view.ty = drag.ty + dy;
+    applyView(false);
+  });
+  function endDrag() { drag = null; }
+  canvas.addEventListener('pointerup', endDrag);
+  canvas.addEventListener('pointercancel', endDrag);
+  canvas.addEventListener('click', function (event) {
+    if (dragged) { dragged = false; event.stopPropagation(); event.preventDefault(); }
+  }, true);
 
   // ---- pointers and shapes light each other up ------------------------------
 
@@ -225,7 +315,8 @@
         '<span class="fact">' + GSL.icons.NEAR + 'Near ' + esc(place.near) + '</span>' +
         (count ? '<span class="fact tally">' + GSL.icons.ROOM + count +
           (count === 1 ? ' listing' : ' listings') + '</span>' : '') +
-        (place.restricted ? '<span class="fact warn">' + GSL.icons.LOCK + 'No student access</span>' : '') +
+        (place.hazard ? '<span class="fact hazard">' + GSL.icons.WARN + 'Hazard: access restricted</span>'
+          : place.restricted ? '<span class="fact warn">' + GSL.icons.LOCK + 'No student access</span>' : '') +
       '</div>' +
       (count
         ? '<h3>Inside this building</h3><ul class="rooms">' +
@@ -279,6 +370,7 @@
     pin.classList.remove('hot');
 
     info.innerHTML = cardHtml(place, room);
+    info.classList.toggle('hazard', !!place.hazard);
     wireDirections({ place: id, room: room });
     info.hidden = false;
     map.replayEntrance(info, function () { map.placeCard(canvas, pin, info); });
@@ -355,6 +447,7 @@
     pin.classList.add('on');
 
     var isClinic = point.service === 'clinic';
+    info.classList.remove('hazard');
     info.innerHTML =
       '<button type="button" class="close" aria-label="Close details">' + GSL.icons.CLOSE + '</button>' +
       '<h2 id="info-title">' + esc(point.name) + '</h2>' +
@@ -410,7 +503,6 @@
 
   // ---- live location (blue dot) ---------------------------------------------
 
-  var layer = canvas.querySelector('.layer');
   var router;     // set just below; onFix only runs after a real fix arrives
   var locator = GSL.locate.init({
     layer: layer,
