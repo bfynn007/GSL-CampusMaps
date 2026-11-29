@@ -1,0 +1,12 @@
+{
+  "name": "gsl-campusmap-tests",
+  "private": true,
+  "description": "Browser tests for the Makola map. Not part of the site; nothing here is deployed.",
+  "scripts": {
+    "test": "node makola.e2e.mjs",
+    "screens": "node screenshots.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.58.2"
+  }
+}

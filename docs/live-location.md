@@ -7,9 +7,10 @@ Only the Makola page loads any of this; the other campus pages are unchanged.
 
 - **My location**: a blue dot with an accuracy ring. It says "You're in X" only when the whole ring sits inside one building, "Near X" when it touches one, and "You're not on campus" (with a Google Maps link) off the compound.
 - **Search** (Locations box): finds buildings, offices, washrooms and the clinic. It also handles students' own words ("pay fees", "toilet", "wifi"), typos and filler words.
-- **Directions**: available on every details card and in the assistant. Shows a route line, distance, walking time and plain steps ("Walk 35 m past the Shaded Seating Area, then turn left towards the Canteen"; gradual bends read "bear left"). Wording names only buildings and places from the data, never door or path labels. With no location it starts from a building picked in the bar (default: Main Entrance). It re-routes when the walker leaves the line and tells them when they've arrived. *Step-free* prefers the ramp (Disability Access Path) and says when step access isn't confirmed. *Nearest washroom* picks the closest by walking distance, but counts the upstairs West Wing Washroom as 40 m further and the ground-floor East Wing Washroom (third hexagonal section of the Library & Academic Block) as 25 m further, unless the walker is already inside that building. So people coming from the Main Entrance, the car parks and the Canteen get the Main Washroom. Step-free leaves upstairs ones out.
+- **Directions**: available on every details card and in the assistant. Shows a route line, distance, walking time and plain steps ("Walk 35 m past the Shaded Seating Area, then turn left towards the Canteen"; gradual bends read "bear left"). Wording names only buildings and places from the data, never door or path labels. With no location it starts from the building picked in **From** (default: Main Entrance; it goes back to the Main Entrance when the route is closed, and shows "from your message" when the assistant set it). It re-routes when the walker leaves the line and tells them when they've arrived. The first step gives a frame of reference ("With the Shaded Seating Area on your left…", "Face the Administration Block…"). Each step is rounded to 5 m and the total is the sum of the steps. A green dot marks the start and a larger disc the destination (red for an emergency).
+- **Step-free** uses only doors and links marked `stepFree: true` in `makola-routes.js`. If there is no such route, or a door's access is unknown, no line is drawn and the card says "No confirmed step-free route to X. Please ask at the Main Entrance" (or "there are steps at the entrance"), with a button for the route with steps. A normal route is never drawn while Step-free is on. *Nearest washroom* picks the closest by walking distance, but counts the upstairs West Wing Washroom as 40 m further and the ground-floor East Wing Washroom (third hexagonal section of the Library & Academic Block) as 25 m further, unless the walker is already inside that building. So people coming from the Main Entrance, the car parks and the Canteen get the Main Washroom. Step-free leaves upstairs ones out.
 - **No line through buildings**: the dashed line from the blue dot joins the nearest path it can reach without crossing a building. Someone inside a building is routed out through one of that building's own entrances. Anything in `places` without `open: true` counts as a building.
-- **Ask** (bottom right): a campus assistant. Replies are fixed sentences filled in from the campus data only. There is no AI model, so it can't invent a room. It covers: where is X, directions, how far, nearest washroom or clinic, where am I, hello, thanks and help.
+- **Ask** (bottom right): a campus assistant. Replies are fixed sentences filled in from the campus data only. There is no AI model, so it can't invent a room. It covers: where is X, directions ("from the Dome to the canteen" sets both ends), how far, nearest washroom (all three compared), places to eat (both listed, nearest first, from `groups.food`), step-free requests (switch Step-free on), emergencies (Clinic route drawn at once, steps taken from that route), opening times and contacts (says they're missing and offers the Help Desk), where am I, hello, thanks and help. Matches must be confident; off-topic, non-English or garbled questions get "Sorry, I can only help with places on campus". On narrow screens it shrinks to a one-line bar when it draws a route; at 1180 px and wider it docks on the right.
 - **Voice** (`assets/js/voice.js`, built into the browser, no AI model):
   - *Ask by voice*: the microphone button in the assistant. The answer is read back. In Chrome the speech is turned into text by the browser maker's service, so it needs a connection and the assistant says so; typing always works.
   - *Read answers aloud*: the speaker button in the assistant's header (remembered per phone).
@@ -36,7 +37,7 @@ Only the Makola page loads any of this; the other campus pages are unchanged.
 
 **Edit the paths** (they were drawn from the plan and still need walking on site):
 1. Serve the repo locally, for example `python -m http.server 8000`, then open `http://localhost:8000/tools/routes-admin.html`.
-2. Drag points, link them, and mark links as *closed* (with a note students will see) or *stairs*. Mark doors that are *staff only*.
+2. Drag points, link them, and mark links as *closed* (with a note students will see) or *stairs*. Mark doors that are *staff only*. Set each door's **Step-free entrance** (confirmed / steps / unknown) and, where needed, a link's **Step-free** value; links without one follow `edgeStepFree` at the top of the file (true: the school confirmed all outdoor paving is level). Only enter what has been confirmed: unknown stays unknown and the map says so.
 3. Keep every link on open ground: a link that cuts a building outline draws a line through it. A door that only leads to certain rooms gets `rooms: ['Finance Unit']`; upstairs service points get `upstairs: true` in `makola.js`, and ground-floor ones inside a teaching block get `indoor: true`. A real walkway through a building (the one with stairs between the library's second and third sections) is a link tagged `{ passage: true, stairs: true, say: '…' }`: the building check allows it and the steps name it. The strip down the library's east side is not walkable, so it has no link.
 4. Copy the export over `assets/data/makola-routes.js`. Once the paths have been walked, change `status: 'draft'` to `'checked'` to remove the "still being checked" line.
 
@@ -59,9 +60,22 @@ docker run -d --name gsl-map-test -p 8088:80 gsl-map-test
 ```
 Then open `http://localhost:8088/makola-campus-map.html`. Add `?fake=5.5465785,-0.2053573,4` (lat, lon, accuracy in metres) and press **My location** to pretend you're in the Canteen.
 
+## Browser tests
+
+```
+cd tests
+npm install            # Playwright 1.58.2, matching the Chromium already installed
+npm test               # node makola.e2e.mjs; needs the site on http://127.0.0.1:8088 (BASE=... to change)
+npm run screens -- after   # 390 px screenshots of the chat, route card and place card into tests/output/
+node audit.mjs         # every start x every destination: totals, building crossings, sample steps
+```
+Serve the site first, for example `python -m http.server 8088` from the repo root, or the Docker image above. `tests/` is not copied into the Docker image.
+
 ## Not done yet
 
 - Smart matching (embeddings): not built yet.
 - Voice has been tested with simulated speech only; it still needs trying on real Android and iPhone handsets.
-- The route network and door choices need a walk on site; no door is tagged stairs or staff-only yet.
+- The route network and door choices need a walk on site; no door is tagged staff-only yet.
+- Step-free access is unknown (null) for the East Wing Washroom door, the library's plaza entrance and the Finance wing door. Step-free directions to those say so.
+- Opening times (`hours: null`) and contact details are not in the data. There is no emergency number on the map; the school asked for it to be left out.
 - No real GPS reading has been taken on site yet, so `offsetMetres` is 0.
