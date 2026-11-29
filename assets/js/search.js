@@ -5,7 +5,7 @@
  *   finder.idle()        -> every building, for an empty box
  *   finder.query('pay fees')  -> ranked rows
  *
- * A row is { id, label, sub, kind, svc, score }:
+ * A row is { id, label, sub, kind, svc, score, weakest }:
  *   kind 'place'    a building           (label = name, sub = null)
  *   kind 'room'     a listing inside one (label = listing, sub = building name)
  *   kind 'service'  a clinic/washroom point (svc = {service, key}, sub = "in <building>");
@@ -49,7 +49,8 @@
     'some', 'one', 'on', 'campus', 'please', 'kindly', 'help', 'mean', 'meant', 'instead', 'again', 'way'];
 
   function splitWords(text) {
-    return norm(text).split(' ').filter(Boolean).map(function (w) {
+    // "IT office" / "IT help": here "it" is a word that matters, not filler.
+    return norm(text).replace(/\bit (office|help|support|department|unit|desk|services?)\b/g, 'dti $1').split(' ').filter(Boolean).map(function (w) {
       return w.length > 3 && w.slice(-1) === 's' && w.slice(-2) !== 'ss' ? w.slice(0, -1) : w;
     });
   }
@@ -103,20 +104,26 @@
     return best;
   }
 
-  /** Score a typed phrase against a candidate phrase, 0 (none) to 100. */
-  function phraseScore(typedWords, candidateText) {
+  /**
+   * Score a typed phrase against a candidate phrase, 0 (none) to 100.
+   * `weakest` is the worst single-word match (3 exact, 2 starts-with, 1.4 one
+   * typo, 1 two typos): callers use it to judge how sure the match is.
+   */
+  function phraseMatch(typedWords, candidateText) {
     var cw = words(candidateText);
-    if (!typedWords.length || !cw.length) return 0;
-    var sum = 0;
+    if (!typedWords.length || !cw.length) return { score: 0, weakest: 0 };
+    var sum = 0, weakest = 3;
     for (var i = 0; i < typedWords.length; i++) {
       var s = wordScore(typedWords[i], cw, i === typedWords.length - 1);
-      if (!s) return 0;            // every typed word has to land somewhere
+      if (!s) return { score: 0, weakest: 0 };   // every typed word has to land somewhere
       sum += s;
+      weakest = Math.min(weakest, s);
     }
     var average = sum / typedWords.length;       // 1..3
     var whole = typedWords.join(' ') === cw.join(' ');
-    return whole ? 100 : Math.round(30 + average * 18 + (typedWords.length === cw.length ? 6 : 0));
+    return { score: whole ? 100 : Math.round(30 + average * 18 + (typedWords.length === cw.length ? 6 : 0)), weakest: weakest };
   }
+  function phraseScore(typedWords, candidateText) { return phraseMatch(typedWords, candidateText).score; }
 
   function create(campus) {
     var places = campus.places;
@@ -193,29 +200,35 @@
       if (!typed.length) return idle(opts);
       var found = {};
 
-      function keep(row, score) {
+      function keep(row, score, weakest) {
         var k = keyOf(row);
-        if (!found[k] || found[k].score < score) { row.score = score; found[k] = row; }
+        if (!found[k] || found[k].score < score) { row.score = score; row.weakest = weakest; found[k] = row; }
+      }
+      function bestOf(list) {
+        var best = { score: 0, weakest: 0 };
+        list.forEach(function (phrase) {
+          var m = phraseMatch(typed, phrase);
+          if (m.score > best.score) best = m;
+        });
+        return best;
       }
 
       // 1. what students say
       ask.forEach(function (line) {
-        var best = 0;
-        line.say.forEach(function (phrase) { best = Math.max(best, phraseScore(typed, phrase)); });
-        if (!best) return;
+        var best = bestOf(line.say);
+        if (!best.score) return;
         askRows(line).forEach(function (entry) {
-          keep(entry.row, 100 + Math.round(best / 10) + (entry.lead ? 1 : 0));
+          keep(entry.row, 100 + Math.round(best.score / 10) + (entry.lead ? 1 : 0), best.weakest);
         });
-        if (line.nearest) keep(nearestRow(line), 112 + Math.round(best / 100));
+        if (line.nearest) keep(nearestRow(line), 112 + Math.round(best.score / 100), best.weakest);
       });
 
       // 2. names and listings, then 3. everyday names
       candidates.forEach(function (c) {
-        var best = 0;
-        c.names.forEach(function (n) { best = Math.max(best, phraseScore(typed, n)); });
-        if (best) { keep(c.row, 60 + Math.round(best / 4)); return; }
-        c.aliases.forEach(function (a) { best = Math.max(best, phraseScore(typed, a)); });
-        if (best) keep(c.row, 30 + Math.round(best / 4));
+        var best = bestOf(c.names);
+        if (best.score) { keep(c.row, 60 + Math.round(best.score / 4), best.weakest); return; }
+        best = bestOf(c.aliases);
+        if (best.score) keep(c.row, 30 + Math.round(best.score / 4), best.weakest);
       });
 
       return visible(Object.keys(found).map(function (k) { return found[k]; }), opts)

@@ -3,14 +3,22 @@
  * only from the campus data.
  *
  * There is no AI model here. A question is sorted by a few plain patterns
- * (where is, directions, how far, nearest, where am I, hello, thanks, help),
- * the place is found with GSL.search, and the reply is filled into a fixed
- * sentence from that place's data. So it can never invent a room: if the data
- * doesn't have it, it says so (and the question is logged, without personal
- * details, through GSL.feedback).
+ * (where is, directions, how far, nearest, where am I, hello, thanks, help,
+ * emergency, step-free, washroom, food), the place is found with GSL.search,
+ * and the reply is filled into a fixed sentence from that place's data. So it
+ * can never invent a room: if the data doesn't have it, it says so (and the
+ * question is logged, without personal details, through GSL.feedback).
  *
- *   GSL.chat.init({ finder, router, locator, show, launcher, panel });
- *     show(row)   puts a search row on the map (highlight + details card)
+ * "from X to Y" / "to Y from X" set both ends of a route. Without a stated
+ * start, the reply says which start is used ("from the Main Entrance").
+ *
+ * A match has to be confident (an exact or starts-with word, or a single
+ * typo); anything looser, off-topic, or not in English gets "Sorry, I can only
+ * help with places on campus" and suggestions, never a guess.
+ *
+ *   GSL.chat.init({ finder, router, locator, show, launcher, panel, onAnswer });
+ *     show(row)        puts a search row on the map (highlight + details card)
+ *     onAnswer(info)   called after each reply ({ route: bool, text })
  */
 (function (GSL) {
   'use strict';
@@ -41,17 +49,31 @@
     contact: /\b(phone|number|email|e-mail|contact|call|whatsapp)\b/,
     nearest: /\b(nearest|closest)\b/,
     howfar: /\b(how far|how long|distance)\b/,
-    directions: /\b(directions?|take me|get to|go to|how do i get|how to get|route|way to|navigate|lead me|walk to|show me the way)\b/
+    directions: /\b(directions?|take me|get to|go to|how do i get|how to get|route|way to|navigate|lead me|walk to|show me the way)\b/,
+
+    // Someone is hurt or in danger: straight to the clinic, short and clear.
+    emergency: /\b(emergency|emergencies|hurt|hurting|injured|injury|injuries|first aid|faint|fainted|fainting|bleeding|blood|fire|collapsed|accident|unconscious|ambulance|can'?t breathe|cannot breathe)\b/,
+    // Step-free needs: switch Step-free on and answer about that route.
+    access: /\b(wheel ?chairs?|disabled|disability|step[- ]?free|ramps?|lifts?|elevators?|stairs|accessible|accessibility|crutch(es)?|mobility)\b/,
+    washroom: /\b(toilets?|washrooms?|restrooms?|wc|bathrooms?|loo|urinal|ladies|gents)\b/,
+    food: /\b(cafeteria|canteen|food|eat|eating|lunch|breakfast|dinner|hungry|snacks?|chop bar|dining|refreshments?)\b/,
+    urgent: /\b(urgent|urgently|quick|quickly|now|asap|hurry|fast|desperate|desperately|immediately|right away)\b/,
+    // Clearly not about the campus.
+    offTopic: /\b(weather|rain|raining|temperature|forecast|news|football|soccer|joke|song|music|movie|bitcoin|exchange rate|politics)\b/,
+    here: /^(here|my location|where i am|where i'?m standing|me|my position|current location)$/
   };
 
   // Words that carry the intent, not the place: removed before searching.
-  var INTENT_WORDS = /\b(directions?|take me|get to|go to|how do i get|how to get|route|the way|way to|navigate|lead me|walk to|show me|how far|how long|is it|distance|nearest|closest|from here|to|please|can you|could you|i want|i need|tell me)\b/g;
+  var INTENT_WORDS = /\b(directions?|take me|get to|go to|how do i get|how to get|route|the way|way to|navigate|lead me|walk to|show me|how far|how long|is it|distance|nearest|closest|from here|to|please|can you|could you|i want|i need|tell me|urgent|urgently|quick|quickly|now|asap|hurry|fast)\b/g;
 
   function normalise(text) {
     return String(text).toLowerCase().replace(/[?!.,]+/g, ' ').replace(/\s+/g, ' ').trim()
       // Voice typing repeats itself ("I I don't know how how"): say each word once.
       .replace(/\b(\w+(?:'\w+)?)(?: \1\b)+/g, '$1');
   }
+
+  /** Letters outside Latin script (Twi's ɛ and ɔ, and so on): not something we can read yet. */
+  function foreignScript(text) { return /[^\u0000-ɏ\s‘’“”–—]/.test(text); }
 
   function intentOf(text) {
     var t = normalise(text);
@@ -60,16 +82,17 @@
     if (PATTERNS.thanks.test(t) && wordCount <= 5) return 'thanks';
     if (PATTERNS.bye.test(t) && wordCount <= 4) return 'bye';
     if (PATTERNS.who.test(t)) return 'who';
+    if (PATTERNS.emergency.test(t)) return 'emergency';
     if (PATTERNS.lost.test(t) && wordCount <= 6) return 'lost';
     // "help" alone is a request for help; "help desk" is a place.
     if (PATTERNS.help.test(t) && !GSL.search.keyWords(t.replace(PATTERNS.help, '')).length) return 'help';
     // About location itself, unless it's really a route request ("take me to X from my location").
-    var routeAsk = PATTERNS.directions.test(t) || PATTERNS.nearest.test(t) || PATTERNS.howfar.test(t);
+    var routeAsk = PATTERNS.directions.test(t) || PATTERNS.nearest.test(t) || PATTERNS.howfar.test(t) || /\bfrom\b/.test(t);
     if ((PATTERNS.whereami.test(t) || PATTERNS.location.test(t)) && !routeAsk) return 'whereami';
     if (PATTERNS.contact.test(t)) return 'contact';
     if (PATTERNS.hours.test(t)) return 'hours';
     if (PATTERNS.arrived.test(t)) return 'arrived';
-    if (PATTERNS.at.test(t) && !/\b(where|take|how|directions?|nearest|closest)\b/.test(t)) return 'at';
+    if (PATTERNS.at.test(t) && !/\b(where|take|how|directions?|nearest|closest|from)\b/.test(t)) return 'at';
     if (PATTERNS.ack.test(t)) return 'ack';
     if (PATTERNS.yes.test(t)) return 'yes';
     if (PATTERNS.no.test(t)) return 'no';
@@ -77,7 +100,7 @@
     if (PATTERNS.door.test(t) && !GSL.search.keyWords(t.replace(PATTERNS.door, ' ')).length) return 'door';
     if (PATTERNS.nearest.test(t)) return 'nearest';
     if (PATTERNS.howfar.test(t)) return 'howfar';
-    if (PATTERNS.directions.test(t)) return 'directions';
+    if (PATTERNS.directions.test(t) || /\bfrom .+ to /.test(t)) return 'directions';
     return 'where';
   }
 
@@ -85,11 +108,26 @@
     return normalise(text).replace(INTENT_WORDS, ' ').replace(/\s+/g, ' ').trim();
   }
 
+  /**
+   * "from X to Y", "to Y from X", "Y from X": the start and the destination as
+   * the walker said them (either may be ''), or null when no start was given.
+   */
+  function splitRoute(t) {
+    var m = t.match(/^(.*?)\bfrom (.+?) (?:to|towards|and go to) (.+)$/);
+    if (m) return { origin: m[2], dest: m[1] + ' ' + m[3] };
+    m = t.match(/^(.*?)\b(?:to|towards) (.+?) from (.+)$/);
+    if (m) return { origin: m[3], dest: m[1] + ' ' + m[2] };
+    m = t.match(/^(.*?)\bfrom (.+)$/);
+    if (m) return { origin: m[2], dest: m[1] };
+    return null;
+  }
+
   // ---- the assistant ---------------------------------------------------------
 
   function init(o) {
     var places = GSL.campus.places;
     var services = GSL.campus.services || {};
+    var groups = GSL.campus.groups || {};
     var panel = o.panel;
     var log = panel.querySelector('.chat-log');
     var form = panel.querySelector('form');
@@ -100,6 +138,7 @@
     var micBtn = panel.querySelector('.chat-mic');
     var voiceTurn = false;       // the question being answered was spoken
     var stopListening = null;
+    var routed = false;          // this reply drew a route
 
     function readAloud() { return voice.canSpeak && voice.pref('answers'); }
 
@@ -126,11 +165,14 @@
       return { place: row.id, room: row.kind === 'room' ? row.label : '' };
     }
 
+    /** The building a row is in (for a start point). */
+    function placeOf(row) { return row.svc ? row.id : row.id; }
+
     // ---- writing to the log
 
-    function add(who, html) {
+    function add(who, html, kind) {
       var item = document.createElement('div');
-      item.className = 'chat-msg ' + who;
+      item.className = 'chat-msg ' + who + (kind ? ' ' + kind : '');
       item.innerHTML = html;
       log.appendChild(item);
       log.scrollTop = log.scrollHeight;
@@ -149,15 +191,11 @@
       }).join('') + '</div>';
     }
 
-    function closeOnSmallScreens() {
-      if (window.matchMedia && window.matchMedia('(max-width:720px)').matches) close();
-    }
-
     function mapButtons(row) {
       var place = places[row.id];
       return '<div class="chat-acts">' +
-        button('Show on map', function () { o.show(row); closeOnSmallScreens(); }) +
-        (place && place.restricted ? '' : button('Directions', function () { directions(row, false); }, 'go')) +
+        button('Show on map', function () { o.show(row); }) +
+        (place && (place.restricted || place.hazard) ? '' : button('Directions', function () { directions(row); }, 'go')) +
         '</div>';
     }
 
@@ -169,9 +207,16 @@
     /** A little variety, so replies don't all sound the same. */
     function one(list) { turn++; return list[turn % list.length]; }
 
-    function walk(minutes) { return minutes <= 1 ? 'a minute&rsquo;s walk' : minutes + ' minutes&rsquo; walk'; }
+    function walk(minutes) { return minutes <= 1 ? 'about a minute&rsquo;s walk' : 'about ' + minutes + ' minutes&rsquo; walk'; }
     function isAre(name) { return /[^s]s$/i.test(name) ? 'are' : 'is'; }
     function sorry(text) { return 'Sorry, ' + text.charAt(0).toLowerCase() + text.slice(1); }
+
+    var SUGGEST = ['Nearest washroom', 'Registry', 'Library', 'The Dome', 'Canteen', 'Clinic'];
+    var FALLBACK = 'Sorry, I can only help with places on campus.';
+
+    function nameOf(row) {
+      return row.kind === 'room' ? row.label.split(',')[0] : row.svc ? row.label : places[row.id].name;
+    }
 
     /** One sentence (or two) about a row, from its data only. */
     function describe(row) {
@@ -182,7 +227,7 @@
       }
       if (row.svc) {
         var sp = servicePoint(row.svc.key);
-        return 'The <b>' + esc(sp.point.name) + '</b>: ' + esc(sp.point.where);
+        return 'The <b>' + esc(sp.point.name) + '</b> (in ' + esc(the(places[sp.point.parent].name)) + '): ' + esc(sp.point.where);
       }
       if (row.kind === 'room') {
         var comma = row.label.indexOf(',');
@@ -191,33 +236,67 @@
         return 'The <b>' + esc(name) + '</b> ' + isAre(name) + ' in ' + esc(the(place.name)) +
           (detail ? ', ' + esc(GSL.search.placeDetail(detail)) : '') + '.';
       }
+      if (place.hazard) {
+        return '<b>' + esc(place.name) + '</b> is a hazard, not somewhere to go: ' + esc(place.desc);
+      }
       return '<b>' + esc(place.name) + '</b>: ' + esc(place.desc) +
         (place.restricted ? ' <i>Students don&rsquo;t have access.</i>' : ' It&rsquo;s near ' + esc(the(place.near)) + '.');
     }
 
-    /** Start a route and say how far it is, in words built from the result. */
-    function directions(row) {
+    /** "from the Main Entrance" / "from where you are", for the start a result used. */
+    function fromWords(result) {
+      return result.live ? 'from where you are' : result.from ? 'from ' + esc(the(result.from)) : '';
+    }
+
+    function locationHint(result) {
+      if (result.live || hinted) return '';
+      hinted = true;
+      return ' <span class="chat-alt">Turn on <b>My location</b> to start from where you are.</span>';
+    }
+
+    /** A refusal or failure from the router, said inside the chat. */
+    function refusal(result, request) {
+      var html = esc(sorry(result.text));
+      if (result.kind === 'steps' || result.kind === 'unknown' || result.kind === 'no-exit') {
+        html += '<div class="chat-acts">' + button('Show the route with steps', function () {
+          var again = o.router.to(request, { stepFree: false });
+          if (again && again.ok) { routed = true; add('bot', 'Here is the route with steps ' + fromWords(again) + ': <b>' + again.metres + ' m</b>, ' + walk(again.minutes) + '.'); }
+        }) + '</div>';
+      }
+      add('bot', html, 'warn');
+    }
+
+    /**
+     * Start a route and say how far it is, in words built from the result.
+     * @param {object} row  a search row
+     * @param {object} [ctx] { origin: place id the walker named, stepFree, urgent, extra (html after) }
+     */
+    function directions(row, ctx) {
+      ctx = ctx || {};
       lastRow = row;
-      var result = o.router.to(requestFor(row));
+      var request = requestFor(row);
+      var result = o.router.to(request, routeOptions(ctx));
       if (!result) return;
-      closeOnSmallScreens();
-      if (!result.ok) { add('bot', esc(sorry(result.text))); return; }
+      if (!result.ok) { refusal(result, request); return; }
+      routed = true;
       if (result.arrived) { add('bot', 'Good news: you&rsquo;re already at ' + esc(result.spoken) + '.'); return; }
-      var hint = !result.live && !hinted;
-      if (hint) hinted = true;
-      var fromPicked = !result.live && result.from;
-      add('bot', cap(esc(result.spoken)) + ' ' + isAre(result.spoken.split(' in ')[0]) +
-        (fromPicked ? ' <b>' + result.metres + ' m</b> from ' + esc(the(result.from)) + ', about '
-                    : ' about <b>' + result.metres + ' m</b> away, ') + walk(result.minutes) + '. ' +
-        one(['Follow the dashes on the map.', 'Just follow the dashes on the map.', 'The dashes on the map show the way.']) +
-        (hint ? ' <span class="chat-alt">Turn on <b>My location</b> to start from where you are.</span>' : ''));
+      add('bot', (result.stepFree ? '<b>Step-free route</b> ' : 'Directions ') + fromWords(result) + ' to ' + esc(result.spoken) + ': <b>' +
+        result.metres + ' m</b>, ' + walk(result.minutes) + '. ' +
+        one(['Follow the dashes on the map.', 'The dashes on the map show the way.']) +
+        (ctx.extra || '') + locationHint(result));
+    }
+
+    function routeOptions(ctx) {
+      var opt = {};
+      if (ctx.origin) { opt.from = ctx.origin; opt.source = 'chat'; }
+      if (ctx.stepFree) opt.stepFree = true;
+      if (ctx.urgent) opt.urgent = true;
+      return opt;
     }
 
     function locationButton() {
-      return '<div class="chat-acts">' + button('Turn on My location', function () { o.locator.start(); closeOnSmallScreens(); }, 'go') + '</div>';
+      return '<div class="chat-acts">' + button('Turn on My location', function () { o.locator.start(); }, 'go') + '</div>';
     }
-
-    var SUGGEST = ['Washroom', 'Registry', 'Library', 'The Dome', 'Canteen', 'Clinic'];
 
     /**
      * "Is my location working? Do I need to move?" — what the location state
@@ -230,19 +309,19 @@
       var whereTo = ' Where would you like to go?' + chips(SUGGEST);
       switch (s.status) {
         case 'off':
-          return 'Your location isn&rsquo;t on yet. Tap the button below and allow it when your phone asks.' + locationButton();
+          return 'Your location isn&rsquo;t on yet. Tap the button below and allow it when your browser asks.' + locationButton();
         case 'finding':
-          return 'It&rsquo;s on. I&rsquo;m just waiting for your phone to find you, which can take a few seconds (longer indoors).' + noMove;
+          return 'It&rsquo;s on. I&rsquo;m just waiting for your device to find you, which can take a few seconds (longer indoors).' + noMove;
         case 'no-fix':
-          return 'Your phone hasn&rsquo;t found you yet. Check that Location is switched on in your phone&rsquo;s settings, then step outside or near a window.' +
+          return 'Your device hasn&rsquo;t found you yet. Check that Location is switched on in your device&rsquo;s settings, then step outside or near a window.' +
             (asksMove ? ' No need to walk around.' : '');
         case 'blocked':
-          return 'Your phone is blocking location for this page. Tap the icon next to the web address, allow Location, then tap My location again.' +
+          return 'Location is blocked for this page. Open your browser&rsquo;s site settings (the icon next to the web address), allow Location, then tap My location again.' +
             '<p class="chat-alt">On iPhone: Settings &rsaquo; Privacy &amp; Security &rsaquo; Location Services &rsaquo; Safari Websites.</p>';
         case 'unsupported':
           return 'Sorry, this browser can&rsquo;t share your location. Try opening the map in Chrome or Safari.';
         case 'off-campus':
-          return 'Thanks, your location is on. Right now your phone puts you outside the Makola campus, so I can&rsquo;t show you on the map yet.' +
+          return 'Thanks, your location is on. Right now it puts you outside the Makola campus, so I can&rsquo;t show you on the map yet.' +
             (asksMove ? ' You don&rsquo;t need to move around: the blue dot appears by itself once you&rsquo;re on campus.'
                       : ' The blue dot appears by itself once you&rsquo;re on campus.') +
             '<div class="chat-acts"><a class="chat-act" href="' + esc(s.mapsUrl) + '" target="_blank" rel="noopener">Directions to campus in Google Maps</a></div>';
@@ -281,7 +360,7 @@
         case 'at': {
           var spot = t.match(PATTERNS.at)[6];
           var rows = lookup(spot);
-          var name = rows && rows[0].kind !== 'service' ? o.router.startAtPlace(rows[0].id) : '';
+          var name = rows && rows[0].kind !== 'service' ? o.router.startAtPlace(rows[0].id, 'chat') : '';
           if (name) {
             add('bot', 'Okay, you&rsquo;re at ' + esc(the(name)) + '. ' +
               (o.router.showing() ? 'I&rsquo;ve updated the route from there.' : 'Where would you like to go?' + chips(SUGGEST)));
@@ -294,7 +373,6 @@
           if (lastRow && places[lastRow.id]) {
             var to = the(places[lastRow.id].name);
             if (o.router.showing()) { add('bot', 'The dashes on the map end at the way in to ' + esc(to) + '.'); return true; }
-            add('bot', 'I&rsquo;ll show you the way in to ' + esc(to) + '.');
             directions(lastRow);
             return true;
           }
@@ -304,19 +382,28 @@
       return false;
     }
 
-    /** Find the place in a question; null when nothing fits. */
-    function lookup(text) {
+    /** True when the top match is close enough to trust (no loose two-typo guesses). */
+    function confident(row) { return !!row && (row.weakest === undefined || row.weakest >= 1.4); }
+
+    /**
+     * Find the place in a question; null when nothing fits well enough.
+     * @param {object} [opt] { includeStaff: also return staff-only places, so
+     *   the walker can be told they have no access }
+     */
+    function lookup(text, opt) {
       var words = placeWords(text);
       if (!words) return null;
       // "from my location" / "from here" says where to start, not where to go.
       words = words.replace(/\bfrom (my location|where i am|here)\b/g, ' ').replace(/\s+/g, ' ').trim();
       if (!words) return null;
       var key = GSL.search.keyWords(words);
-      var rows = o.finder.query(words);
+      if (!key.length) return null;
+      var q = function (w) { return o.finder.query(w, opt).filter(confident); };
+      var rows = q(words);
       if (!rows.length && key.length > 1) {
         // Drop words that match nothing on their own ("were", stray letters) and try again.
-        var useful = key.filter(function (w) { return o.finder.query(w).length; });
-        if (useful.length) rows = o.finder.query(useful.join(' '));
+        var useful = key.filter(function (w) { return q(w).length; });
+        if (useful.length) rows = q(useful.join(' '));
         // A long sentence where only a word or so matches anything is too
         // vague to guess from ("my friend said ... the big tree"): ask instead.
         if (!rows.length && key.length >= 4 && useful.length * 2 < key.length) return null;
@@ -325,7 +412,7 @@
           // its own ("... the washroom" -> washroom), longer words first on a tie.
           var best = null;
           useful.forEach(function (w) {
-            var r = o.finder.query(w);
+            var r = q(w);
             if (r.length && (!best || r[0].score > best.rows[0].score ||
                 (r[0].score === best.rows[0].score && w.length > best.word.length))) best = { word: w, rows: r };
           });
@@ -337,89 +424,292 @@
 
     function noMatch(text) {
       GSL.feedback && GSL.feedback.miss(text, 'chat');
-      var what = GSL.search.keyWords(placeWords(text)).join(' ') || text;
-      if (what.split(' ').length >= 4) {
-        // A long question we can't place: ask what they need instead of quoting it back.
-        add('bot', 'Sorry, I didn&rsquo;t quite get that. Are you looking for a place, or do you need help with your location?' +
-          chips(['Find a place', 'Help with my location', 'Nearest washroom']));
-        return;
-      }
-      add('bot', one(['Sorry, I don&rsquo;t know &ldquo;' + esc(what) + '&rdquo; yet.',
-                      'Sorry, I couldn&rsquo;t find &ldquo;' + esc(what) + '&rdquo; on the campus map.']) +
-        ' I can help with buildings, offices, washrooms and the clinic.' +
-        chips(['Where do I pay fees?', 'Nearest washroom', 'Where is the library?']));
+      add('bot', FALLBACK + ' Try one of these:' + chips(['Where do I pay fees?', 'Nearest washroom', 'Where is the library?', 'Take me to the Dome']));
     }
 
-    function answer(text) {
-      var intent = intentOf(text);
+    /**
+     * A staff-only place the walker asked for by name: say so in the chat.
+     * Returns true when handled.
+     */
+    function staffOnly(text) {
+      var rows = lookup(text, { includeStaff: true });
+      if (!rows || rows[0].audience !== 'staff') return false;
+      add('bot', 'Sorry, students don&rsquo;t have access to ' + esc(the(places[rows[0].id].name)) + '.' +
+        ' I can help you find somewhere else.' + chips(SUGGEST), 'warn');
+      return true;
+    }
 
+    // ---- where the walk starts
+
+    /**
+     * The start the walker named: { place, name }, { live: true }, or
+     * { unknown: text } when we can't place it.
+     */
+    function resolveOrigin(words) {
+      var w = words.replace(/^(the|my) /, '').trim();
+      if (PATTERNS.here.test(words) || PATTERNS.here.test(w)) return { live: true };
+      var rows = lookup(words, { includeStaff: true });
+      if (!rows) return { unknown: words };
+      var place = placeOf(rows[0]);
+      var name = (o.router.startChoices().filter(function (c) { return c.place === place; })[0] || {}).name;
+      return name ? { place: place, name: name } : { unknown: nameOf(rows[0]) };
+    }
+
+    /** Apply a stated start. Returns html to say about it ('' when nothing to say). */
+    function useOrigin(origin, ctx) {
+      if (!origin) return '';
+      if (origin.live) {
+        if (o.locator.position()) return '';
+        return '<p class="chat-alt">Your location isn&rsquo;t on, so I&rsquo;ve started from ' + esc(the(o.router.start().name)) + '.</p>';
+      }
+      if (origin.unknown) {
+        return '<p class="chat-alt">Sorry, I can&rsquo;t start a route from &ldquo;' + esc(origin.unknown) + '&rdquo;, so I&rsquo;ve used ' +
+          esc(the(o.router.start().name)) + '.</p>';
+      }
+      if (o.locator.position()) {
+        return '<p class="chat-alt">Your location is on, so the route starts from where you are. Turn off My location to start from ' + esc(the(origin.name)) + '.</p>';
+      }
+      ctx.origin = origin.place;
+      return '';
+    }
+
+    // ---- groups: washrooms and food, all shown together with distances
+
+    function metresFrom(request, ctx) {
+      var opt = ctx.origin ? { from: ctx.origin } : null;
+      return o.router.measure(request, opt);
+    }
+
+    /** "Nearest washroom": every washroom, its distance, the nearest drawn. */
+    function washrooms(t, ctx) {
+      var urgent = PATTERNS.urgent.test(t);
+      var result = o.router.to({ nearestOf: 'washroom', label: 'Nearest washroom' }, routeOptions(ctx));
+      if (!result.ok) { refusal(result, { nearestOf: 'washroom', label: 'Nearest washroom' }); return; }
+      routed = true;
+      lastRow = null;
+      if (urgent) {
+        add('bot', '<b>' + esc(result.destination) + '</b>: ' + result.metres + ' m ' + fromWords(result) + '. Follow the dashes.');
+        return;
+      }
+      var points = services.washroom.points;
+      var list = points.map(function (p) {
+        var m = metresFrom({ svc: p.key, parent: p.parent, label: p.name }, ctx);
+        return { point: p, m: m };
+      }).sort(function (a, b) { return (a.point.name === result.destination ? -1 : 0) - (b.point.name === result.destination ? -1 : 0) ||
+        (a.m.ok ? a.m.metres : 1e9) - (b.m.ok ? b.m.metres : 1e9); });
+      var shortest = Math.min.apply(null, list.filter(function (x) { return x.m.ok; }).map(function (x) { return x.m.metres; }));
+      var label = result.metres <= shortest ? 'Nearest' : 'Best option';
+      add('bot', 'There are ' + points.length + ' washrooms on campus. Distances ' + fromWords(result) + ':' +
+        '<ul class="chat-list">' + list.map(function (x) {
+          var p = x.point, top = p.name === result.destination;
+          return '<li>' + (top ? '<span class="chat-tag">' + label + '</span> ' : '') + '<b>' + esc(p.name) + '</b> ' +
+            (x.m.ok ? x.m.metres + ' m' : '<i>' + (result.stepFree ? 'no confirmed step-free route' : 'no route mapped') + '</i>') +
+            '<br><small>' + esc(p.where) + '</small></li>';
+        }).join('') + '</ul>' +
+        (label === 'Best option' ? '<p class="chat-alt">The closer one is up stairs or inside a teaching block, so I&rsquo;ve shown the ' + esc(result.destination) + '.</p>' : '') +
+        'The route to the ' + esc(result.destination) + ' is on the map.' + locationHint(result));
+    }
+
+    /** Food: the Canteen and the Cafeteria together, nearest first. */
+    function food(t, intent, ctx) {
+      var members = (groups.food && groups.food.members) || [];
+      var list = members.map(function (mem) {
+        var req = mem.room ? { place: mem.place, room: mem.room } : { place: mem.place };
+        var name = mem.room ? mem.room.split(',')[0] : places[mem.place].name;
+        return { mem: mem, req: req, name: name, m: metresFrom(req, ctx) };
+      }).sort(function (a, b) { return (a.m.ok ? a.m.metres : 1e9) - (b.m.ok ? b.m.metres : 1e9); });
+      if (!list.length) return false;
+      // Named one ("the canteen", "cafeteria") or, for "food"/"lunch", the nearest.
+      var named = list.filter(function (x) { return new RegExp('\\b' + x.name.toLowerCase() + '\\b').test(t); })[0];
+      var target = named || list[0];
+      var start = o.router.start();
+      var fromText = ctx.origin ? 'from ' + esc(the((o.router.startChoices().filter(function (c) { return c.place === ctx.origin; })[0] || {}).name || start.name))
+        : start.live ? 'from where you are' : 'from ' + esc(the(start.name));
+      var html = 'There are ' + list.length + ' places to eat on campus. Distances ' + fromText + ':' +
+        '<ul class="chat-list">' + list.map(function (x, i) {
+          return '<li>' + (i === 0 && x.m.ok ? '<span class="chat-tag">Nearest</span> ' : '') + '<b>' + esc(x.name) + '</b> ' +
+            (x.m.ok ? x.m.metres + ' m' : '<i>no route mapped</i>') + '<br><small>' + esc(x.mem.about) + '</small>' +
+            '<div class="chat-acts">' + button('Directions to ' + x.name, function () { goTo(x, ctx); }, x === target ? 'go' : '') + '</div></li>';
+        }).join('') + '</ul>';
+      if (intent === 'directions' || intent === 'howfar' || intent === 'nearest' || ctx.origin) {
+        var result = o.router.to(target.req, routeOptions(ctx));
+        if (result.ok) {
+          routed = true;
+          html += 'The route to the ' + esc(target.name) + ' is on the map (' + result.metres + ' m, ' + walk(result.minutes) + ').';
+        }
+      }
+      add('bot', html);
+      return true;
+    }
+
+    function goTo(x, ctx) {
+      var result = o.router.to(x.req, routeOptions(ctx));
+      if (!result.ok) { refusal(result, x.req); return; }
+      routed = true;
+      add('bot', 'Directions ' + fromWords(result) + ' to ' + esc(result.spoken) + ': <b>' + result.metres + ' m</b>, ' + walk(result.minutes) + '.');
+    }
+
+    // ---- emergency
+
+    function emergency(ctx) {
+      var request = { svc: 'clinic', parent: 'canteen', label: 'Campus Clinic' };
+      var result = o.router.to(request, routeOptions(Object.assign({}, ctx, { urgent: true })));
+      if (!result.ok) {
+        add('bot', '<b>Go to the Campus Clinic.</b> ' + esc(result.text) +
+          '<div class="chat-acts">' + button('Show the route with steps', function () {
+            var again = o.router.to(request, { stepFree: false, urgent: true });
+            if (again.ok) { routed = true; add('bot', emergencyText(again), 'urgent'); }
+          }, 'go') + '</div>', 'urgent');
+        return;
+      }
+      routed = true;
+      add('bot', emergencyText(result), 'urgent');
+    }
+
+    /** The emergency reply, written from the same route that is drawn. */
+    function emergencyText(result) {
+      return '<b>Go to the Campus Clinic.</b> ' + result.metres + ' m ' + fromWords(result) + ', ' + walk(result.minutes) + '.' +
+        (result.steps.length ? '<ol class="chat-steps">' + result.steps.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') + '</ol>' : '');
+    }
+
+    // ---- step-free
+
+    function stepFreeOnly(ctx) {
+      var showing = o.router.showing();
+      if (showing) {
+        var r = o.router.setStepFree(true);
+        if (r && r.ok) { routed = true; add('bot', 'Step-free is on. <b>Step-free route</b> ' + fromWords(r) + ' to ' + esc(r.spoken) + ': <b>' + r.metres + ' m</b>, ' + walk(r.minutes) + '.'); }
+        else if (r) refusal(r, showing.request);
+        return;
+      }
+      o.router.setStepFree(true);
+      add('bot', 'Step-free is on, so I&rsquo;ll only show routes confirmed to have no steps. Where would you like to go?' + chips(SUGGEST));
+    }
+
+    // ---- opening times and contacts: say what's missing, then a next step
+
+    function missingInfo(intent, text) {
+      var rest = normalise(text).replace(PATTERNS[intent], ' ');
+      var found = GSL.search.keyWords(placeWords(rest)).length ? lookup(rest) : null;
+      var about = found ? found[0] : lastRow;
+      var missing = intent === 'hours' ? 'opening times' : 'phone numbers or contact details';
+      var helpDesk = { id: 'administration-block', label: 'Help Desk, ground floor', kind: 'room' };
+      var next = '<p>The <b>Help Desk</b> in the Administration Block may be able to tell you.</p>';
+      if (!about) {
+        add('bot', 'Sorry, I don&rsquo;t have ' + missing + ' yet.' + next +
+          '<div class="chat-acts">' + button('Directions to the Help Desk', function () { directions(helpDesk); }, 'go') + '</div>');
+        return;
+      }
+      add('bot', 'Sorry, I don&rsquo;t have ' + missing + ' for ' + esc(the(nameOf(about))) + ' yet. ' + describe(about) + next +
+        '<div class="chat-acts">' +
+        (places[about.id] && (places[about.id].restricted || places[about.id].hazard) ? '' : button('Directions to ' + nameOf(about), function () { directions(about); }, 'go')) +
+        (about.label === helpDesk.label ? '' : button('Directions to the Help Desk', function () { directions(helpDesk); })) + '</div>');
+    }
+
+    // ---- the main switch
+
+    function answer(text) {
+      routed = false;
+      var t = normalise(text);
+      if (foreignScript(text)) { GSL.feedback && GSL.feedback.miss(text, 'chat'); return add('bot', FALLBACK + ' I can only read English for now.' + chips(SUGGEST)); }
+
+      var intent = intentOf(text);
       if (intent === 'greet') {
         return add('bot', one(['Hello! What are you looking for?', 'Hi! Where would you like to go?']) +
           chips(['Where do I pay fees?', 'Nearest washroom', 'Where am I?']));
       }
       if (intent === 'thanks') return add('bot', one(['You&rsquo;re welcome!', 'Anytime.', 'Happy to help.']));
+
+      // Where the walk starts, when they said so ("from the Dome to the canteen").
+      var ctx = {};
+      var parts = splitRoute(t);
+      var notes = '';
+      var dest = t;
+      if (parts && parts.origin) {
+        notes = useOrigin(resolveOrigin(parts.origin), ctx);
+        dest = normalise(parts.dest);
+        if (intent === 'where' || intent === 'at') intent = 'directions';
+      }
+
+      if (intent === 'emergency') return emergency(ctx);
+
+      if (PATTERNS.offTopic.test(t) && !lookup(t.replace(PATTERNS.offTopic, ' '))) return noMatch(text);
+
+      // Step-free words: switch it on and answer about the route, keeping both ends.
+      if (PATTERNS.access.test(t)) {
+        ctx.stepFree = true;
+        if (!o.router.showing()) o.router.setStepFree(true);    // before any distances are measured
+        dest = dest.replace(PATTERNS.access, ' ').replace(/\b(user|users|access|accessible|route|path|way|friendly|without|no|with|using|use|i use|i'?m in|in a|a|i have|i need)\b/g, ' ').replace(/\s+/g, ' ').trim();
+        if (!GSL.search.keyWords(placeWords(dest)).length) {
+          if (ctx.origin) o.router.startAtPlace(ctx.origin, 'chat');
+          return stepFreeOnly(ctx);
+        }
+        if (intent === 'where') intent = 'directions';
+      }
+
       if (conversation(intent, text)) return;
       if (intent === 'help') {
         return add('bot', 'I know the buildings, offices, washrooms and the clinic on the Makola campus. You can ask:' +
           '<ul><li>where something is (&ldquo;where is the Registry?&rdquo;)</li>' +
-          '<li>for directions (&ldquo;take me to the Dome&rdquo;)</li>' +
+          '<li>for directions (&ldquo;from the Dome to the canteen&rdquo;)</li>' +
           '<li>how far it is (&ldquo;how far is the bookshop?&rdquo;)</li>' +
-          '<li>for the nearest washroom</li><li>where you are, once <b>My location</b> is on</li></ul>');
+          '<li>for the nearest washroom</li><li>for a step-free route (&ldquo;wheelchair route to the library&rdquo;)</li>' +
+          '<li>where you are, once <b>My location</b> is on</li></ul>');
       }
-      if (intent === 'whereami') return add('bot', locationHelp(normalise(text)));
-      if (intent === 'contact' || intent === 'hours') {
-        var rest = normalise(text).replace(PATTERNS[intent], ' ');
-        var found = GSL.search.keyWords(placeWords(rest)).length ? lookup(rest) : null;
-        var about = found ? found[0] : lastRow;
-        var name = about ? (about.kind === 'room' ? about.label.split(',')[0] : about.svc ? about.label : places[about.id].name) : '';
-        var missing = intent === 'hours' ? 'opening times' : 'phone numbers or contact details';
-        if (!about) return add('bot', 'Sorry, I don&rsquo;t have ' + missing + ' yet. I can tell you where places are on campus.');
-        add('bot', 'Sorry, I don&rsquo;t have ' + missing + ' for ' + esc(the(name)) + ' yet. Here&rsquo;s where it is: ' +
-          describe(about) + mapButtons(about));
-        return;
-      }
+      if (intent === 'whereami') return add('bot', locationHelp(t));
+      if (intent === 'contact' || intent === 'hours') return missingInfo(intent, dest);
 
-      if (!GSL.search.keyWords(placeWords(text).replace(/\b(it|there|that|this)\b/g, ' ')).length) {
+      // "Nearest washroom" compares them all; a named one ("East Wing Washroom") goes straight there.
+      if (PATTERNS.washroom.test(dest) && !/\b(east|west|main) (wing )?(washroom|toilet)/.test(dest)) return washrooms(t, ctx);
+      if (PATTERNS.food.test(dest) && food(dest, intent, ctx)) return;
+
+      if (!GSL.search.keyWords(placeWords(dest).replace(/\b(it|there|that|this)\b/g, ' ')).length) {
         // "how far is it?" / "take me there": the place we were just talking about.
-        if (lastRow && /\b(it|there|that|this)\b/.test(normalise(text))) {
+        if (lastRow && /\b(it|there|that|this)\b/.test(dest)) {
           if (intent === 'where') return add('bot', describe(lastRow) + mapButtons(lastRow));
-          return directions(lastRow);
+          return directions(lastRow, Object.assign(ctx, { extra: notes }));
+        }
+        if (ctx.origin) {
+          // Only a start ("from the Dome"): use it for the route on screen, or ask where to.
+          var name = o.router.startAtPlace(ctx.origin, 'chat');
+          var r = o.router.showing() ? o.router.setStepFree(o.router.stepFree()) : null;
+          if (r && r.ok) { routed = true; return add('bot', 'Okay, starting from ' + esc(the(name)) + '. ' + esc(cap(r.spoken)) + ' is <b>' + r.metres + ' m</b> from there.'); }
+          return add('bot', 'Okay, starting from ' + esc(the(name)) + '. Where would you like to go?' + chips(SUGGEST));
         }
         // "I want to visit the" (often a voice question cut off): ask, don't guess.
         return add('bot', 'Sure, which place? For example:' + chips(SUGGEST));
       }
-      var rows = lookup(text);
-      if (intent === 'nearest') {
-        var serviceRow = rows && rows.filter(function (r) { return r.svc; })[0];
-        if (!serviceRow) {
-          // "nearest washroom" style questions only make sense for services.
-          if (rows) { intent = 'directions'; } else { return noMatch(text); }
-        } else {
-          var key = serviceRow.svc.service;
-          var many = services[key].points.length > 1;
-          var row = many
-            ? { id: serviceRow.id, label: 'Nearest ' + services[key].name.replace(/s$/, '').toLowerCase(), kind: 'service',
-                svc: { service: key, key: 'nearest:' + key, label: 'Nearest ' + services[key].name.replace(/s$/, '').toLowerCase() } }
-            : serviceRow;
-          return directions(row, false);
-        }
-      }
-      if (!rows) return noMatch(text);
 
+      if (staffOnly(dest)) return;
+      var rows = lookup(dest);
+      if (!rows) return noMatch(text);
       var top = rows[0];
-      // "the washroom" means the closest one: answer with the way there.
-      if (top.svc && top.svc.key.indexOf('nearest:') === 0) return directions(top, false);
-      if (intent === 'directions') return directions(top, false);
-      if (intent === 'howfar') return directions(top, true);
+
+      if (intent === 'nearest' && !top.svc) intent = 'directions';
+      // A hazard is never a destination.
+      if (places[top.id] && places[top.id].hazard && top.kind === 'place') {
+        return add('bot', describe(top) + mapButtons(top), 'warn');
+      }
+      // "the clinic" / a service point: the way there.
+      if (top.svc && top.svc.key.indexOf('nearest:') === 0) return washrooms(t, ctx);
+      if (intent === 'directions' || intent === 'howfar' || intent === 'nearest') return directions(top, Object.assign(ctx, { extra: notes }));
 
       // "where is ..."
-      var others = rows.slice(1, 4).filter(function (r) { return r.score >= top.score - 8 && r.label !== top.label; });
-      add('bot', describe(top) + mapButtons(top) +
+      var others = rows.slice(1, 4).filter(function (r) {
+        return r.score >= top.score - 8 && r.label.split(',')[0] !== nameOf(top) && !r.hazard && r.audience !== 'staff';
+      });
+      add('bot', describe(top) + mapButtons(top) + notes +
         (others.length ? '<p class="chat-alt">Or did you mean:</p>' + '<div class="chat-chips">' + others.map(function (r) {
           return button(r.label.split(',')[0] + (r.sub && r.kind !== 'service' ? ' (' + r.sub + ')' : ''), function () {
             add('bot', describe(r) + mapButtons(r));
           }, 'chip');
         }).join('') + '</div>' : ''));
+    }
+
+    /** Tell the page what just happened (the layout keeps the route in view). */
+    function note(route) {
+      var last = log.lastElementChild;
+      if (o.onAnswer) o.onAnswer({ route: !!route, text: last ? spokenText(last).trim() : '', urgent: !!(last && last.classList.contains('urgent')) });
     }
 
     function ask(text, spoken) {
@@ -428,6 +718,7 @@
       add('me', esc(text));
       voiceTurn = !!spoken;
       try { answer(text); } finally { voiceTurn = false; }
+      note(routed);
     }
 
     // ---- voice: ask by speaking, hear the answers
@@ -437,8 +728,8 @@
       'service-not-allowed': 'Voice isn&rsquo;t available in this browser. Please type your question.',
       'audio-capture': 'I couldn&rsquo;t find a microphone. Please type your question.',
       'no-speech': 'I didn&rsquo;t hear anything. Tap the microphone and try again.',
-      'network': 'Voice needs an internet connection on this phone. Please type your question.',
-      'offline': 'Voice needs an internet connection on this phone. Please type your question.'
+      'network': 'Voice needs an internet connection. Please type your question.',
+      'offline': 'Voice needs an internet connection. Please type your question.'
     };
 
     function setListening(on) {
@@ -516,11 +807,14 @@
     });
     log.addEventListener('click', function (event) {
       var b = event.target.closest('[data-act]');
-      if (b && actions[+b.dataset.act]) actions[+b.dataset.act]();
+      if (!b || !actions[+b.dataset.act]) return;
+      routed = false;
+      actions[+b.dataset.act]();
+      note(routed);
     });
 
     return { open: open, close: close, ask: ask };
   }
 
-  GSL.chat = { init: init, _intentOf: intentOf, _placeWords: placeWords, _patterns: PATTERNS };
+  GSL.chat = { init: init, _intentOf: intentOf, _placeWords: placeWords, _patterns: PATTERNS, _splitRoute: splitRoute };
 }(window.GSL));

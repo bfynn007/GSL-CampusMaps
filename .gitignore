@@ -21,3 +21,4 @@ desktop.ini
 tests/node_modules/
 tests/output/
 tests/probe.mjs
+tests/chatprobe.mjs

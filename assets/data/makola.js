@@ -240,6 +240,21 @@ window.GSL.campus = {
     { say: ['toilet', 'washroom', 'restroom', 'wc', 'bathroom', 'loo'], service: 'washroom', point: 'wc-main', nearest: 'Nearest washroom' }
   ],
 
+  /**
+   * groups — places of the same kind that the assistant shows together, each
+   * with its distance, nearest first ("canteen", "food", "lunch" lists both
+   * places to eat). `about` is one line telling them apart; it only restates
+   * what the place's own description and listings already say.
+   */
+  groups: {
+    food: {
+      members: [
+        { place: 'canteen', about: 'The campus canteen: meals and refreshments through the day.' },
+        { place: 'southern-student-services', room: 'Cafeteria, left', about: 'In the Southern Student Services block, on the left, beside the SRC Secretariat and the Bookshop.' }
+      ]
+    }
+  },
+
   services: {
     clinic: {
       name: 'Clinic', tone: 'red', button: 'btnClinic',
