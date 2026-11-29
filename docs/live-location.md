@@ -63,10 +63,11 @@ Then open `http://localhost:8088/makola-campus-map.html`. Add `?fake=5.5465785,-
 ## Layout
 
 The map takes the full width it is given and the page scrolls (it is not squeezed to fit one screen height).
-Phones: full-width map, details as bottom sheets. 721-1179 px: one column up to 960 px, with the place card,
-Clinic/Washrooms lists and directions below the map. 1180 px and wider: the map in a large left column (up to
-about 1000 px) and a sticky side panel (340-420 px) for details, directions, lists and the assistant. The side
-area is hidden while nothing is open, so the map is centred with no blank column. The control row (Clinic,
+Clicking a pin (or Clinic / Washrooms) opens a pop-up card right beside the pin, inside the part of the map that
+is on screen; the page never scrolls for it. Phones keep the bottom sheet instead. Directions, the location
+status and the assistant go below the map at 721-1179 px (one column up to 960 px) and in a sticky side panel
+(340-420 px) from 1180 px, beside the map (up to about 1000 px). The side area is hidden while nothing is open,
+so the map is centred with no blank column. The control row (Clinic,
 Washrooms, Ask) sticks under the header on tablet and desktop. A route is framed inside the visible part of
 the map, scrolling the page and zooming out a little on short windows if needed.
 

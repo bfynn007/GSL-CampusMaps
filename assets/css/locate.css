@@ -24,7 +24,7 @@
 
 /* One sheet at a time: a place card hides the directions card (the line stays);
    where the open assistant overlays the page, it hides both. */
-body.info-open .route-bar{display:none}
+@media (max-width:720px){ body.info-open .route-bar{display:none} }
 /* Where the open assistant floats over the page (below 1180 px), it replaces the directions card. */
 @media (max-width:1179px){ body.chat-open .notes{display:none} }
 @media (max-width:720px){ body.info-open .chat-launch,body.info-open .chat-panel{display:none} }

@@ -44,22 +44,18 @@
 .side{display:flex; flex-direction:column; gap:10px; margin-top:12px}
 body.side-empty .side{display:none}
 @media(min-width:721px){
-  /* The place card, Clinic and Washrooms sheets: a card in the side area, never over the map. */
-  .side .info{
-    position:static; width:auto; max-height:none; overflow:visible;
-    box-shadow:var(--shadow-md); animation:side-in .25s var(--ease) both;
-  }
+  /* The place card and the Clinic / Washrooms lists pop up beside the pin, inside
+     the part of the map that is on screen (makola-map.js keeps them there). */
+  .info{max-height:min(calc(100% - 20px), calc(100vh - var(--header-h, 72px) - 96px))}
   .side .notes{margin:0}
   .side .route-bar{max-height:none}
 }
-@keyframes side-in{from{opacity:0; transform:translateY(6px)} to{opacity:1; transform:none}}
 @media(min-width:1180px){
   .side{
     position:sticky; top:calc(var(--header-h, 72px) + 12px); margin-top:0;
     max-height:calc(100vh - var(--header-h, 72px) - 24px); overflow:auto; overscroll-behavior:contain; padding:0 2px 4px;
   }
 }
-@media(prefers-reduced-motion:reduce){ .side .info{animation:none} }
 
 /* ---------- the row of map controls above the plan ----------
    Clinic and Washrooms (sharing the row on phones); on wider screens they sit

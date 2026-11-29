@@ -166,17 +166,24 @@ for (const width of [390, 768, 1280]) {
   await page.close();
 }
 
-// Wide screens: opening something brings the side panel back; closing it collapses again.
+// Wide screens: the side panel opens for directions and collapses again when they close.
+// (A place card or the Clinic/Washrooms list is a pop-up beside its pin: no panel.)
 {
   const page = await open(1280);
   const before = await page.evaluate(() => document.getElementById('canvas').clientWidth);
-  await page.click('#btnWc');
+  await page.evaluate(() => document.getElementById('btnWc').click());
   await settle(page);
-  const opened = await page.evaluate(() => ({ side: getComputedStyle(document.getElementById('side')).display, mapW: document.getElementById('canvas').clientWidth }));
+  const popup = await page.evaluate(() => ({ side: getComputedStyle(document.getElementById('side')).display, inMap: !!document.querySelector('#canvas #info:not([hidden])') }));
+  check('1280px: the Washrooms list pops up in the map without opening the side panel', popup.side === 'none' && popup.inMap, popup);
   await page.click('#info .close');
   await settle(page);
+  await page.evaluate(() => GSL.app.router.to({ place: 'canteen' }, { from: 'services-block' }));
+  await settle(page);
+  const opened = await page.evaluate(() => ({ side: getComputedStyle(document.getElementById('side')).display, mapW: document.getElementById('canvas').clientWidth }));
+  await page.click('#routeBar .route-clear');
+  await settle(page);
   const closed = await page.evaluate(() => ({ side: getComputedStyle(document.getElementById('side')).display, mapW: document.getElementById('canvas').clientWidth }));
-  check('1280px: the side panel opens for a sheet and collapses again when it closes',
+  check('1280px: the side panel opens for directions and collapses again when they close',
     opened.side !== 'none' && closed.side === 'none' && closed.mapW === before && opened.mapW < before, { before, opened, closed });
   await page.close();
 }

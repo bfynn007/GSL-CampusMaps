@@ -156,15 +156,16 @@
             <div class="pins" id="pins"></div>
             <div class="svcpins" id="svcpins" hidden></div>
           </div>
+          <!-- Place details, and the Clinic and Washrooms lists: a pop-up beside the pin
+               on tablets and desktops, a bottom sheet on phones. -->
+          <div class="info" id="info" role="dialog" aria-labelledby="info-title" hidden></div>
         </div>
       </div>
     </div>
 
-    <!-- Details, directions and the assistant. Beside the map on wide screens,
-         below it on tablets, so nothing covers the map; phones keep bottom sheets.
-         Hidden altogether while nothing is open. -->
+    <!-- Directions, location status and the assistant. Beside the map on wide
+         screens, below it on tablets; hidden altogether while nothing is open. -->
     <aside class="side" id="side" aria-label="Details and directions">
-      <div class="info" id="info" role="dialog" aria-labelledby="info-title" hidden></div>
       <div class="notes">
         <p class="loc-status" id="locStatus" role="status" aria-live="polite" hidden></p>
         <section class="route-bar" id="routeBar" aria-label="Directions" hidden></section>

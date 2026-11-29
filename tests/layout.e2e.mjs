@@ -84,29 +84,48 @@ for (const height of [648, 900]) {
     const scenes = [];
     const record = async (name) => scenes.push({ name, s: await snapshot(page) });
     await record('load');
-    await page.click('#btnWc'); await page.waitForTimeout(350); await record('washrooms list');
-    await page.click('#btnWc'); await page.waitForTimeout(150);
+    // Clicked as a person would, without the test scrolling anything into view first.
+    const y0 = await page.evaluate(() => scrollY);
+    await page.evaluate(() => document.getElementById('btnWc').click()); await page.waitForTimeout(350); await record('washrooms list');
+    scenes[scenes.length - 1].scrolled = (await page.evaluate(() => scrollY)) !== y0;
+    scenes[scenes.length - 1].anchor = 'wc-main';
+    await page.evaluate(() => document.getElementById('btnWc').click()); await page.waitForTimeout(150);
     await page.evaluate(() => { GSL.app.view.reset(); });
     await page.waitForTimeout(450);
-    await page.locator('.pin[data-id="the-dome"]').click({ force: true }); await page.waitForTimeout(350); await record('place card');
+    const y1 = await page.evaluate(() => scrollY);
+    await page.evaluate(() => document.querySelector('.pin[data-id="the-dome"]').click()); await page.waitForTimeout(350); await record('place card');
+    scenes[scenes.length - 1].scrolled = (await page.evaluate(() => scrollY)) !== y1;
+    scenes[scenes.length - 1].anchor = 'the-dome';
     await page.keyboard.press('Escape'); await page.waitForTimeout(150);
     await page.evaluate(() => GSL.app.router.to({ place: 'canteen' }, { from: 'services-block' }));
     await page.waitForTimeout(800); await record('route card');
 
-    for (const { name, s } of scenes) {
+    for (const { name, s, scrolled, anchor } of scenes) {
       const keys = Object.keys(s.items), bad = [];
       for (let i = 0; i < keys.length; i++) for (let j = i + 1; j < keys.length; j++) {
         if (overlap(s.items[keys[i]], s.items[keys[j]]) > 1) bad.push(`${keys[i]}×${keys[j]}`);
       }
-      // Controls and (on tablet/desktop) sheets must not sit on a pin. Phones keep bottom sheets over the map.
-      const covering = Object.keys(s.items).filter((k) => !phone || !['info', 'route', 'chat', 'status'].includes(k));
+      // Controls and (on tablet/desktop) the directions card must not sit on a pin. The place card and the
+      // Clinic/Washrooms lists are pop-ups over the map by design (bottom sheets on phones): checked below.
+      const covering = Object.keys(s.items).filter((k) => k !== 'info' && (!phone || !['route', 'chat', 'status'].includes(k)));
       if (!phone || name === 'load') {
         s.pins.forEach((p) => covering.forEach((k) => { if (overlap(s.items[k], p) > 1) bad.push(`${k}×pin:${p.id}`); }));
       }
       check(`${tag} · ${name}: no overlaps between Ask, toolbar, map controls, sheets and pins`, !bad.length, bad);
-      if (!phone && name !== 'load') {
-        const cover = ['info', 'route', 'chat'].reduce((sum, k) => sum + (s.items[k] ? overlap(s.items[k], s.canvas) : 0), 0) / area(s.canvas);
-        check(`${tag} · ${name}: covers at most 15% of the map (${Math.round(cover * 100)}%)`, cover <= 0.15, cover);
+      if (!phone && name === 'route card') {
+        const cover = ['route', 'chat'].reduce((sum, k) => sum + (s.items[k] ? overlap(s.items[k], s.canvas) : 0), 0) / area(s.canvas);
+        check(`${tag} · ${name}: the directions card covers at most 15% of the map (${Math.round(cover * 100)}%)`, cover <= 0.15, cover);
+      }
+      if (anchor) {
+        const card = s.items.info, pin = s.pins.find((p) => p.id === anchor) || null;
+        check(`${tag} · ${name}: opens without scrolling the page`, !scrolled);
+        if (!phone) {
+          const inBand = card && card.t >= s.band.t - 1 && card.b <= s.band.b + 1 && card.l >= s.band.l - 1 && card.r <= s.band.r + 1;
+          check(`${tag} · ${name}: pops up beside its pin, inside the visible map, not covering the pin`,
+            inBand && (!pin || overlap(card, pin) <= 1), { card, band: s.band, pin });
+        } else {
+          check(`${tag} · ${name}: phones show a bottom sheet on screen`, card && card.b >= s.innerH - 1 && card.t < s.innerH, card);
+        }
       }
     }
 

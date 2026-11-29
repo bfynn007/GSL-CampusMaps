@@ -295,6 +295,7 @@
     layer.style.transform = plain ? '' : 'translate(' + view.tx.toFixed(1) + 'px,' + view.ty.toFixed(1) + 'px) scale(' + s.toFixed(3) + ')';
     layer.style.setProperty('--z', s.toFixed(3));
     canvas.classList.toggle('zoomed', s > 1);
+    if (!animate) placeInfo();
   }
 
   /**
@@ -379,8 +380,7 @@
   layer.addEventListener('transitionend', function (event) {
     if (event.target !== layer) return;
     declutter();
-    var open = selected || svcSelected;
-    if (open && pinOf(open)) map.placeCard(canvas, pinOf(open), info);
+    placeInfo();
   });
 
   // Drag to pan while zoomed. A drag never counts as a tap on a pin.
@@ -489,9 +489,30 @@
     if (chat && phone) chat.minimize();
     if (infoRelease) infoRelease(null);
     infoRelease = map.trapFocus(info, first || info.querySelector('.close'));
-    // Tablets: the card is below the map; bring it into view.
-    if (!phone && !wide()) info.scrollIntoView({ block: 'nearest' });
   }
+
+  /**
+   * Tablets and desktops: keep the pop-up beside its pin and inside the part of
+   * the map that is on screen (below the header and the sticky controls, above
+   * the bottom of the window), so opening one never needs a scroll.
+   */
+  function placeInfo() {
+    if (info.hidden || window.matchMedia(map.SHEET_BREAKPOINT).matches) return;
+    var anchor = selected ? pinOf(selected) : svcSelected ? pinOf(svcSelected) : svcpins.querySelector('.pin');
+    if (!anchor) return;
+    map.placeCard(canvas, anchor, info);
+    var c = canvas.getBoundingClientRect();
+    var top = Math.max(document.querySelector('header').getBoundingClientRect().bottom, mapTools.getBoundingClientRect().bottom) + 8;
+    var bottom = window.innerHeight - 10;
+    var y = parseFloat(info.style.getPropertyValue('--py')) || 0;
+    var h = info.offsetHeight;
+    var screenY = c.top + y;
+    if (screenY + h > bottom) screenY = bottom - h;
+    if (screenY < top) screenY = top;
+    y = Math.max(10, Math.min(c.height - h - 10, screenY - c.top));
+    info.style.setProperty('--py', y.toFixed(1) + 'px');
+  }
+  window.addEventListener('scroll', placeInfo, { passive: true });
 
   function hideInfo(focusTo) {
     info.hidden = true;
@@ -595,7 +616,7 @@
     info.classList.toggle('hazard', !!place.hazard);
     wireDirections({ place: id, room: room });
     showInfo();
-    map.replayEntrance(info, function () { map.placeCard(canvas, pin, info); });
+    map.replayEntrance(info, placeInfo);
     info.querySelector('.close').addEventListener('click', function () { clear(pin); });
   }
 
@@ -698,7 +719,7 @@
     svcSheet = key;
     showInfo();
     var anchor = svcpins.querySelector('.pin');
-    map.replayEntrance(info, function () { if (anchor) map.placeCard(canvas, anchor, info); });
+    map.replayEntrance(info, placeInfo);
   }
 
   function selectService(key) {
@@ -730,7 +751,7 @@
     wireDirections({ svc: key, parent: point.parent, label: point.name });
 
     showInfo();
-    map.replayEntrance(info, function () { map.placeCard(canvas, pin, info); });
+    map.replayEntrance(info, placeInfo);
     info.querySelector('.close').addEventListener('click', function () { clear(pin); });
   }
 
@@ -783,10 +804,7 @@
     }
   });
 
-  window.addEventListener('resize', function () {
-    var open = selected || svcSelected;
-    if (open) map.placeCard(canvas, pinOf(open), info);
-  });
+  window.addEventListener('resize', placeInfo);
 
   // ---- live location (blue dot) ---------------------------------------------
 
@@ -803,7 +821,7 @@
   function sideState() {
     var b = document.body.classList;
     b.toggle('status-open', !locStatusEl.hidden);
-    var empty = !(b.contains('info-open') || b.contains('route-open') || b.contains('chat-open') || b.contains('chat-bar') || b.contains('status-open'));
+    var empty = !(b.contains('route-open') || b.contains('chat-open') || b.contains('chat-bar') || b.contains('status-open'));
     if (empty !== b.contains('side-empty')) b.toggle('side-empty', empty);
   }
   new MutationObserver(sideState).observe(document.body, { attributes: true, attributeFilter: ['class'] });
