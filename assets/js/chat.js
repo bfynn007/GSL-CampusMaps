@@ -803,21 +803,59 @@
         var r = release; release = null;
         r(next === 'min' ? peek : o.launcher);
       }
-      if (next === 'open' && !wide() && !release) release = GSL.map.trapFocus(panel, input);
-      if (o.onState) o.onState(next);
+      if (next === 'open' && !wide() && !release) release = trap(panel, input);
+      if (o.onState) {
+        try { o.onState(next); } catch (e) { if (window.console) console.error(e); }
+      }
+    }
+
+    /**
+     * Trap focus in the open sheet. Uses GSL.map.trapFocus, with a small local
+     * fallback, so a missing or out-of-date helper can never stop the chat opening.
+     */
+    function trap(el, first) {
+      try {
+        if (GSL.map && typeof GSL.map.trapFocus === 'function') return GSL.map.trapFocus(el, first);
+      } catch (e) { /* fall through to the local trap */ }
+      var before = document.activeElement;
+      function onKey(event) {
+        if (event.key !== 'Tab') return;
+        var list = Array.prototype.filter.call(el.querySelectorAll('button,input,select,a[href],summary'), function (n) { return n.offsetParent !== null; });
+        if (!list.length) return;
+        var a = list[0], z = list[list.length - 1];
+        if (event.shiftKey && document.activeElement === a) { event.preventDefault(); z.focus(); }
+        else if (!event.shiftKey && document.activeElement === z) { event.preventDefault(); a.focus(); }
+      }
+      document.addEventListener('keydown', onKey, true);
+      if (first) first.focus({ preventScroll: true });
+      return function (to) {
+        document.removeEventListener('keydown', onKey, true);
+        if (to === false) return;
+        var back = to || before;
+        if (back && back.focus && document.contains(back)) back.focus({ preventScroll: true });
+      };
     }
 
     function minimize() { if (state === 'open') setState('min'); }
 
+    function greet() {
+      add('bot', 'Hi! I can help you find your way around the Makola campus. What are you looking for?' +
+        chips(['Where do I pay fees?', 'Nearest washroom', 'Where am I?', 'Take me to the Dome']) +
+        '<p class="chat-note">Questions I can&rsquo;t answer are saved without any personal details, so we can improve the map.' +
+        (voice.canListen ? ' Spoken questions are turned into text by your browser&rsquo;s speech service.' : '') + '</p>');
+    }
+
+    /**
+     * Show the sheet. The panel and the greeting come first; focus handling and
+     * the page's layout hooks are extras, so a failure in them is logged and
+     * never leaves an empty chat.
+     */
     function open() {
-      setState('open');
-      if (!log.children.length) {
-        add('bot', 'Hi! I can help you find your way around the Makola campus. What are you looking for?' +
-          chips(['Where do I pay fees?', 'Nearest washroom', 'Where am I?', 'Take me to the Dome']) +
-          '<p class="chat-note">Questions I can&rsquo;t answer are saved without any personal details, so we can improve the map.' +
-          (voice.canListen ? ' Spoken questions are turned into text by your browser&rsquo;s speech service.' : '') + '</p>');
-      }
-      input.focus({ preventScroll: true });
+      panel.hidden = false;
+      o.launcher.hidden = true;
+      if (!log.children.length) greet();
+      try { setState('open'); } catch (e) { if (window.console) console.error(e); }
+      try { input.focus({ preventScroll: true }); } catch (e) { /* not focusable yet */ }
     }
 
     function close() {

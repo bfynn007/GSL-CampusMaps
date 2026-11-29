@@ -4,6 +4,9 @@
  * GPS needs no network, and every file the page uses is local, so once these
  * files are cached the whole map, search and directions work offline.
  *
+ * Code, styles and data are fetched from the network first (cache only when
+ * offline), so a phone never mixes files from two releases. Images are cache-first.
+ *
  * RELEASING: change VERSION whenever any file listed below changes. A new
  * VERSION re-downloads everything and removes the old copy. Pages themselves
  * are fetched fresh when online, so a missed bump only delays JS/CSS/data
@@ -11,7 +14,7 @@
  */
 'use strict';
 
-var VERSION = 'gsl-map-v17';
+var VERSION = 'gsl-map-v18';
 
 var PRECACHE = [
   './makola-campus-map.html',
@@ -85,7 +88,26 @@ self.addEventListener('fetch', function (event) {
     return;
   }
 
-  // Everything else: the cached copy straight away, refreshed in the background.
+  // Code, styles and data: the network first (checked with the server, never a
+  // stale browser copy), the cache only when offline. Serving these from the
+  // cache first could mix files from two releases (a new chat.js with an old
+  // map-core.js), which once left the assistant blank.
+  if (/\.(js|css|json)$/.test(url.pathname)) {
+    event.respondWith(
+      fetch(request, { cache: 'no-cache' }).then(function (response) {
+        if (response.ok) {
+          var copy = response.clone();
+          caches.open(VERSION).then(function (cache) { cache.put(request, copy); });
+        }
+        return response;
+      }).catch(function () {
+        return caches.match(request).then(function (hit) { return hit || Response.error(); });
+      })
+    );
+    return;
+  }
+
+  // Images and everything else: the cached copy straight away, refreshed in the background.
   event.respondWith(
     caches.match(request).then(function (hit) {
       var refresh = fetch(request).then(function (response) {
