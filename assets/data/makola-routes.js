@@ -31,6 +31,8 @@
  *   stepFree true / false / null for this link. When absent, `edgeStepFree`
  *            below applies (and `stairs: true` always means false).
  *   indoor   a link inside buildings (the first-floor walkway); never snapped to
+ *   avoid    a link the school says is not for walking; kept in the data (with
+ *            `why`) so it stays documented, but routes never use it
  *   passage  a walkway through a building (its line may cross the outline)
  *   say      how the steps name a passage ("turn left into <say>")
  *
@@ -138,7 +140,9 @@ window.GSL.campus.routes = {
     ['gate', 'seat'], ['gate', 'mcp'], ['mcp', 'seat'], ['mcp', 'y2'], ['seat', 'y2'], ['y2', 'j-cp'], ['j-cp', 'carpark'],
     ['y2', 'rear-w'], ['y2', 'mgmt'], ['mcp', 'mgmt'], ['carpark', 'canteen-west'], ['j-cp', 'rear-w'],
     // Round the top end of the planted strip by the Management Car Park.
-    ['mcp-s', 'planter-n'], ['walk-n', 'planter-n'], ['planter-n', 'mgmt'], ['planter-n', 'mcp'], ['planter-n', 'y2'],
+    // The walkway down the back of the Management Car Park (x ~660, via walk-n) is not for
+    // walking: routes use the front path facing the Administration Block (svc-door, sw, w3, w2, w1, exit).
+    ['mcp-s', 'planter-n'], ['walk-n', 'planter-n', { avoid: true, why: 'behind the Management Car Park: not for walking (school, 2026-11-29)' }], ['planter-n', 'mgmt'], ['planter-n', 'mcp'], ['planter-n', 'y2'],
     ['y2', 'exit'], ['exit', 'ramp-s'], ['ramp-s', 'lib-ramp'], ['exit', 'rear-w'],
     ['ramp-s', 'plaza-w'],
     ['rear-w', 'canteen-door'], ['canteen-door', 'clinic-door'], ['clinic-door', 'gap-n'], ['gap-n', 'wcmain-door'],
@@ -150,7 +154,8 @@ window.GSL.campus.routes = {
     ['corr-s', 'admin-se'], ['w3', 'w4'], ['w4', 's-mid'], ['s-mid', 'admin-se'], ['admin-se', 'dome-s'],
     ['dome-s', 'dome-se'], ['dome-se', 'dome-e'], ['dome-e', 'dome-ne'], ['dome-ne', 'dome-door'],
     ['j-cp', 'canteen-west'], ['canteen-west', 'rear-w'], ['seat', 'j-cp'],
-    ['mcp', 'mcp-w'], ['mcp-w', 'mcp-s'], ['mcp', 'walk-n'], ['mcp-s', 'walk-n'], ['walk-n', 'svc-door'],
+    ['mcp', 'mcp-w'], ['mcp-w', 'mcp-s'],
+    ['mcp', 'walk-n', { avoid: true, why: 'behind the Management Car Park: not for walking (school, 2026-11-29)' }], ['mcp-s', 'walk-n', { avoid: true, why: 'behind the Management Car Park: not for walking (school, 2026-11-29)' }], ['walk-n', 'svc-door', { avoid: true, why: 'behind the Management Car Park: not for walking (school, 2026-11-29)' }],
     ['sss-door', 'svc-s'], ['svc-s', 'svc-w'], ['svc-s', 'sss-sw'], ['sss-sw', 'sss-s'], ['sss-s', 'sss-se'], ['sss-se', 'w4'],
     ['exit', 'w1'], ['w1', 'mgmt'], ['w1', 'w2'], ['w2', 'w3'], ['w3', 'sw'], ['sw', 'svc-door'], ['sw', 'sss-door']
   ]

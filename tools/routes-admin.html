@@ -25,6 +25,8 @@
   .edge{stroke:#2563eb; stroke-width:4; cursor:pointer}
   .edge.blocked{stroke:#c0392b; stroke-dasharray:8 6}
   .edge.stairs{stroke:#d97706; stroke-dasharray:2 7}
+  .edge.avoid{stroke:#9ca3af; stroke-dasharray:1 5; opacity:.6}   /* not for walking: never routed */
+  .edge.check{stroke:#7c3aed; stroke-dasharray:6 3}               /* needs a site check */
   .edge.sel{stroke-width:7}
   .node{fill:#fff; stroke:#2563eb; stroke-width:3; cursor:pointer}
   .node.door{fill:#2563eb}
@@ -96,7 +98,7 @@ window.addEventListener('DOMContentLoaded', function () {
     Object.keys(places).forEach(function (id) { svg.appendChild(el('polygon', { class: 'shape', points: places[id].shape })); });
     data.edges.forEach(function (edge, i) {
       var a = data.nodes[edge[0]].xy, b = data.nodes[edge[1]].xy;
-      var line = el('line', { class: 'edge' + (edge[2] && edge[2].blocked ? ' blocked' : '') + (edge[2] && edge[2].stairs ? ' stairs' : '') + (selEdge === i ? ' sel' : ''), x1: a[0], y1: a[1], x2: b[0], y2: b[1] });
+      var line = el('line', { class: 'edge' + (edge[2] && edge[2].blocked ? ' blocked' : '') + (edge[2] && edge[2].stairs ? ' stairs' : '') + (edge[2] && edge[2].avoid ? ' avoid' : '') + (edge[2] && edge[2].needsSiteCheck ? ' check' : '') + (selEdge === i ? ' sel' : ''), x1: a[0], y1: a[1], x2: b[0], y2: b[1] });
       line.addEventListener('click', function (e) { e.stopPropagation(); if (mode === 'select') { selEdge = i; selNode = null; draw(); showProps(); } });
       svg.appendChild(line);
     });
@@ -161,6 +163,8 @@ window.addEventListener('DOMContentLoaded', function () {
           var keep = {};
           if (e[2] && e[2].passage) { keep.passage = true; keep.say = e[2].say; }
           if (e[2] && e[2].indoor) keep.indoor = true;
+          if (e[2] && e[2].avoid) { keep.avoid = true; keep.why = e[2].why; }
+          if (e[2] && e[2].needsSiteCheck) { keep.needsSiteCheck = true; keep.site = e[2].site; }
           if (sf) keep.stepFree = JSON.parse(sf);
           e.length = 2;
           if (b || st || n || Object.keys(keep).length) e[2] = Object.assign(keep, b ? { blocked: true } : {}, st ? { stairs: true } : {}, n ? { note: n } : {});

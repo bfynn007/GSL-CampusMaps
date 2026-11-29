@@ -133,10 +133,14 @@
     return graph;
   }
 
-  /** A link walkers can't use: closed, or (in step-free mode) not confirmed step-free. */
+  /**
+   * A link walkers can't use: marked `avoid` (never for walking), closed, or
+   * (in step-free mode) not confirmed step-free. `openAll` reopens closed
+   * links only, to price a closure; it never brings back an avoided one.
+   */
   function isClosed(edge, stepFree, openAll) {
     var tag = edge[2] || {};
-    return !!((tag.blocked && !openAll) || (stepFree && edgeStepFree(edge) !== true));
+    return !!(tag.avoid || (tag.blocked && !openAll) || (stepFree && edgeStepFree(edge) !== true));
   }
 
   function edgeTag(routes, x, y) {
@@ -395,6 +399,38 @@
     return { side: cross > 0 ? 'right' : 'left', name: best.q.name };
   }
 
+  /**
+   * The place running alongside a stretch from a to b (closest to its middle,
+   * within about 6 m, and beside the whole stretch rather than ahead of it),
+   * and which side it is on for someone walking from a to b. null if none.
+   */
+  function alongside(a, b, avoid) {
+    var dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy);
+    if (len < 40) return null;
+    var mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], best = {};
+    placePolygons().forEach(function (q) {
+      if (avoid.indexOf(q.name) >= 0 || (q.open && q.area > BIG_OPEN)) return;
+      var d = polygonDistance(mid, q.poly);
+      if (!(d > 0 && d < 45)) return;
+      // The place's nearest point to the middle of the stretch.
+      var c = null, cd = Infinity;
+      for (var i = 0, j = q.poly.length - 1; i < q.poly.length; j = i++) {
+        var pr = project(mid, q.poly[j], q.poly[i]).xy, dd = Math.hypot(pr[0] - mid[0], pr[1] - mid[1]);
+        if (dd < cd) { cd = dd; c = pr; }
+      }
+      // Beside, not ahead: that point must lie beside the stretch itself.
+      var t = ((c[0] - a[0]) * dx + (c[1] - a[1]) * dy) / (len * len);
+      if (t < 0.1 || t > 0.9) return;
+      // Plan y grows downward: a positive cross product puts the place on the right.
+      var side = dx * (c[1] - a[1]) - dy * (c[0] - a[0]) > 0 ? 'right' : 'left';
+      if (!best[side] || d < best[side].d) best[side] = { d: d, name: q.name, side: side };
+    });
+    if (!best.left && !best.right) return null;
+    // Something on each side: name both ("the Management Car Park on your left and ...").
+    if (best.left && best.right) return { name: best.left.name, side: 'left and ' + the(best.right.name) + ' on your right' };
+    return best.left || best.right;
+  }
+
   // ---- step-by-step wording ---------------------------------------------------
 
   function roundTo5(m) { return Math.max(5, Math.round(m / 5) * 5); }
@@ -423,6 +459,8 @@
   function stepsFor(routes, ids, path, destination, opt) {
     opt = opt || {};
     var legs = [], run = opt.leadMetres || 0, passing = '', runDir = null, through = null;
+    var runFrom = path[0];      // where the current stretch began
+    var longest = null;         // the stretch's longest straight piece, for what is alongside
     var turns = [];
     function angleBetween(v1, v2) {
       // Plan y grows downward, so a positive angle is a turn to the right.
@@ -432,7 +470,7 @@
       return through ? ' through the walkway' + (through.stairs ? ', using its stairs' : '')
         : passing && passing !== towards ? ' past ' + the(passing) : '';
     }
-    function reset() { run = 0; passing = ''; runDir = null; through = null; }
+    function reset() { run = 0; passing = ''; runDir = null; through = null; runFrom = null; longest = null; }
 
     for (var i = 1; i < ids.length; i++) {
       var a = path[i - 1], b = path[i];
@@ -445,6 +483,8 @@
         reset();
         continue;
       }
+      if (!runFrom) runFrom = a;
+      if (!longest || Math.hypot(b[0] - a[0], b[1] - a[1]) > Math.hypot(longest[1][0] - longest[0][0], longest[1][1] - longest[0][1])) longest = [a, b];
       run += metres(a, b);
       if (tag.passage) through = through || tag;
       var last = i === ids.length - 1;
@@ -471,12 +511,12 @@
           continue;
         }
       }
-      if (last) { legs.push({ kind: 'end', m: run, past: pastText(destination), to: destination, via: opt.endVia }); break; }
+      if (last) { legs.push({ kind: 'end', m: run, past: pastText(destination), to: destination, via: opt.endVia, a0: runFrom, xy: b, seg: longest }); break; }
       var towards = headingFor(routes, ids, i, opt.building || destination);
       // Turning into a walkway through a building: name the walkway, not the building.
       var into = edgeTag(routes, ids[i], ids[i + 1]);
       var where = into.passage && into.say ? 'into ' + into.say : 'towards ' + the(towards);
-      legs.push({ kind: 'turn', m: run, past: pastText(towards), verb: verb, turn: turn, where: where, xy: b });
+      legs.push({ kind: 'turn', m: run, past: pastText(towards), verb: verb, turn: turn, where: where, xy: b, a0: runFrom, seg: longest });
       reset();
     }
 
@@ -503,6 +543,15 @@
       var used = placePolygons().map(function (p) { return p.name; }).filter(function (n) { return said.indexOf(n) >= 0; });
       frame = frameOfReference(path[0], path[1], opt.leaving, used);
     }
+    // Long later stretches with nothing else to go by: what is alongside, and on which side.
+    merged.forEach(function (leg, k) {
+      if (!k || leg.past || leg.m < 25 || !leg.seg || (leg.kind !== 'turn' && leg.kind !== 'end')) return;
+      var named = [leg.to, opt.building, leg.where].filter(Boolean).join(' | ');
+      var avoid = placePolygons().map(function (p) { return p.name; }).filter(function (n) { return named.indexOf(n) >= 0; });
+      var side = alongside(leg.seg[0], leg.seg[1], avoid);
+      if (side) leg.past = ' with ' + the(side.name) + ' on your ' + side.side;
+    });
+
     var framed = frame && (frame.face || frame.name);
     if (framed && merged[0].past === ' past ' + the(framed)) merged[0].past = '';
 
@@ -940,7 +989,7 @@
         }
       }
 
-      current = { path: best.path, door: best.door, lead: snapped ? [start.xy, snapped.xy] : null, stepFree: stepFree };
+      current = { path: best.path, ids: best.ids, door: best.door, lead: snapped ? [start.xy, snapped.xy] : null, stepFree: stepFree };
       casing.setAttribute('points', pts(best.path));
       line.setAttribute('points', pts(best.path));
       // A short dashed lead from the dot to the path it was snapped onto.
@@ -1203,7 +1252,7 @@
 
     return {
       to: to, clear: clear, update: update, measure: measure, rankService: rankService,
-      /** The route on screen: { path, door, lead, stepFree } (lead: dot to path), or null. */
+      /** The route on screen: { path, ids, door, lead, stepFree } (lead: dot to path; ids: network points), or null. */
       current: function () { return current; },
       /** Where to start without a live position: a network point id. */
       startFrom: function (id) { if (routes.nodes[id]) { startPick = id; startSource = ''; } },
