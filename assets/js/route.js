@@ -1115,6 +1115,36 @@
     }
 
     /**
+     * Every point of a service (the washrooms), ranked the way "nearest"
+     * routes: the recommended one first, then by distance. With Step-free on,
+     * only points with a confirmed step-free route are ranked. The assistant's
+     * list and the Washrooms sheet both use this, so they always agree.
+     * @returns {{ok:boolean, recommended:string|null, label:string, stepFree:boolean,
+     *   items:Array<{point:object, ok:boolean, metres?:number, note?:string, text?:string}>, from:string, live:boolean}}
+     */
+    function rankService(key, opt) {
+      opt = opt || {};
+      var group = GSL.campus.services[key];
+      var near = measure({ nearestOf: key }, opt);
+      var items = group.points.map(function (p) {
+        var m = measure({ svc: p.key, parent: p.parent, label: p.name }, opt);
+        return { point: p, ok: m.ok, metres: m.metres, note: m.note, text: m.text, arrived: m.arrived };
+      });
+      var rec = near.ok ? near.destination : null;
+      items.sort(function (a, b) {
+        return (a.point.name === rec ? -1 : b.point.name === rec ? 1 : 0) || (a.ok ? a.metres : 1e9) - (b.ok ? b.metres : 1e9);
+      });
+      var shortest = Math.min.apply(null, items.filter(function (x) { return x.ok; }).map(function (x) { return x.metres; }));
+      var sf = opt.stepFree !== undefined ? !!opt.stepFree : stepFree;
+      var from = opt.from ? (startChoices.filter(function (c) { return c.place === opt.from; })[0] || {}).name : startName();
+      return {
+        ok: near.ok, recommended: rec, stepFree: sf, items: items, text: near.text,
+        label: sf ? 'Nearest step-free' : near.ok && near.metres <= shortest ? 'Nearest' : 'Best option',
+        from: from || '', live: !!(o.locator && o.locator.position())
+      };
+    }
+
+    /**
      * Close the directions: line, card and voice. From goes back to the Main
      * Entrance (it was only for this route). Step-free stays as the walker set it
      * and shows on the next card.
@@ -1172,7 +1202,7 @@
     }, true);
 
     return {
-      to: to, clear: clear, update: update, measure: measure,
+      to: to, clear: clear, update: update, measure: measure, rankService: rankService,
       /** The route on screen: { path, door, lead, stepFree } (lead: dot to path), or null. */
       current: function () { return current; },
       /** Where to start without a live position: a network point id. */

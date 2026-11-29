@@ -78,7 +78,7 @@ window.GSL.campus = {
       name: 'Main Car Park', near: 'Main Entrance', pin: [549, 444],
       open: true,
       shape: '318,407 445,270 565,246 644,287 775,382 757,462 686,486 686,560 600,696 486,619 375,516',
-      desc: 'General and student parking on the left of the plan. The pedestrian exit leads toward the centre of campus.',
+      desc: 'General and student parking on the west side of campus (left on the map). The pedestrian exit leads toward the centre of campus.',
       also: ['Student parking', 'General parking', 'Visitor parking']
     },
 
@@ -86,8 +86,8 @@ window.GSL.campus = {
       hours: null,     // TODO: opening times not supplied yet
       name: 'Canteen', near: 'Main Washroom & Stores Block', pin: [903, 300],
       shape: '837,178 968,278 958,375 851,373 850,244',
-      desc: 'The campus canteen, serving meals and refreshments through the day. The Campus Clinic shares the same roof, at the far end of the block.',
-      rooms: ['Campus Clinic, far end of the block on the rear path'],
+      desc: 'The campus canteen, serving meals and refreshments through the day. The Campus Clinic shares the same roof, at the south end of the block (the bottom on the map).',
+      rooms: ['Campus Clinic, south end of the block (bottom on the map)'],
       also: ['Food', 'Dining', 'Lunch', 'Refreshments', 'Eatery', 'Clinic', 'First aid']
     },
 
@@ -107,13 +107,13 @@ window.GSL.campus = {
       desc: 'The main teaching and library building. This is a working label; the official building name is still to be confirmed.',
       rooms: [
         'HOD Offices, ground floor',
-        'East Wing Washroom, ground floor, in the third hexagonal section',
+        'East Wing Washroom, ground floor, in the third (east) hexagonal section',
         'Part One Classroom, first floor',
         'IT Office (DTI), first floor',
         'General Legal Council (GLC), second floor',
         'Main Library, third floor',
         'Reading Room, third floor',
-        'West Wing Washroom, far left end of the upper floors (stairs)',
+        'West Wing Washroom, west end (left on the map) of the upper floors: stairs inside, or step-free from the Disability Access Path',
         'Walkway to the Administration Block, first floor'
       ],
       also: ['Library', 'Reading room', 'HOD', 'GLC', 'DTI', 'IT office', 'Part one', 'Classroom']
@@ -157,7 +157,7 @@ window.GSL.campus = {
     'restricted-building': {
       name: 'Restricted Access Building', near: 'Justice Fountain', pin: [1081, 518],
       shape: '1061,479 1093,479 1093,558 1061,558',
-      desc: 'The building on the far right of the pool. Students do not have access.',
+      desc: 'The building at the east end of the pool (right on the map). Students do not have access.',
       restricted: true, audience: 'staff',
       also: ['No entry', 'Staff only', 'Restricted']
     },
@@ -182,8 +182,8 @@ window.GSL.campus = {
       hours: null,     // TODO: opening times not supplied yet
       name: 'Services Block', near: 'Management Car Park', pin: [624, 730],
       shape: '603,704 644,704 644,868 603,868',
-      desc: 'Three service units arranged from top to bottom along the western path.',
-      rooms: ['Printing Press, top section', 'Transport Unit, middle section', 'Works Department Office, bottom section'],
+      desc: 'Three service units in a row, north to south (top to bottom on the map), along the western path.',
+      rooms: ['Printing Press, north section (top on the map)', 'Transport Unit, middle section', 'Works Department Office, south section (bottom on the map)'],
       also: ['Printing', 'Transport', 'Works']
     },
 
@@ -191,8 +191,8 @@ window.GSL.campus = {
       hours: null,     // TODO: opening times not supplied yet
       name: 'Southern Student Services', near: 'Services Block', pin: [683, 916],
       shape: '618,880 748,880 748,949 618,949',
-      desc: 'Three student services in a row, running left to right across the block.',
-      rooms: ['Cafeteria, left', 'SRC Secretariat, centre', 'Bookshop, right'],
+      desc: 'Three student services in a row, running west to east (left to right on the map) across the block.',
+      rooms: ['Cafeteria, west end (left on the map)', 'SRC Secretariat, centre of the block', 'Bookshop, east end (right on the map)'],
       also: ['Cafeteria', 'SRC', 'Bookshop', 'Books', 'Student services']
     }
   },
@@ -223,13 +223,13 @@ window.GSL.campus = {
     { say: ['hod', 'head of department', 'lecturer office'], place: 'library-block', room: 'HOD Offices, ground floor' },
     { say: ['glc', 'general legal council', 'legal council'], place: 'library-block', room: 'General Legal Council (GLC), second floor' },
     { say: ['pre-bar', 'pre bar', 'prebar class', 'big hall', 'lecture hall'], place: 'the-dome' },
-    { say: ['buy books', 'bookshop', 'textbook', 'stationery'], place: 'southern-student-services', room: 'Bookshop, right' },
-    { say: ['src', 'student union', 'student representative'], place: 'southern-student-services', room: 'SRC Secretariat, centre' },
-    { say: ['cafeteria', 'snack', 'cheap food'], place: 'southern-student-services', room: 'Cafeteria, left' },
+    { say: ['buy books', 'bookshop', 'textbook', 'stationery'], place: 'southern-student-services', room: 'Bookshop, east end (right on the map)' },
+    { say: ['src', 'student union', 'student representative'], place: 'southern-student-services', room: 'SRC Secretariat, centre of the block' },
+    { say: ['cafeteria', 'snack', 'cheap food'], place: 'southern-student-services', room: 'Cafeteria, west end (left on the map)' },
     { say: ['eat', 'food', 'lunch', 'breakfast', 'hungry', 'canteen', 'chop bar'], place: 'canteen' },
-    { say: ['print', 'printing', 'photocopy'], place: 'services-block', room: 'Printing Press, top section' },
+    { say: ['print', 'printing', 'photocopy'], place: 'services-block', room: 'Printing Press, north section (top on the map)' },
     { say: ['transport', 'bus', 'shuttle'], place: 'services-block', room: 'Transport Unit, middle section' },
-    { say: ['works', 'maintenance', 'repair'], place: 'services-block', room: 'Works Department Office, bottom section' },
+    { say: ['works', 'maintenance', 'repair'], place: 'services-block', room: 'Works Department Office, south section (bottom on the map)' },
     { say: ['procurement', 'purchasing'], place: 'washroom-stores-block', room: 'Procurement Unit, upper floor' },
     { say: ['stores', 'store room'], place: 'washroom-stores-block', room: 'Stores Unit, upper floor' },
     { say: ['security', 'gate', 'checkpoint', 'visitor'], place: 'main-entrance' },
@@ -250,7 +250,7 @@ window.GSL.campus = {
     food: {
       members: [
         { place: 'canteen', about: 'The campus canteen: meals and refreshments through the day.' },
-        { place: 'southern-student-services', room: 'Cafeteria, left', about: 'In the Southern Student Services block, on the left, beside the SRC Secretariat and the Bookshop.' }
+        { place: 'southern-student-services', room: 'Cafeteria, west end (left on the map)', about: 'In the Southern Student Services block, at its west end (left on the map), next to the SRC Secretariat.' }
       ]
     }
   },
@@ -279,13 +279,13 @@ window.GSL.campus = {
         {
           key: 'wc-east', name: 'East Wing Washroom', parent: 'library-block', pin: [1036, 418],
           desc: 'Washroom in the Library & Academic Block.',
-          where: 'Ground floor, in the third (far right) of the three hexagonal sections of the block.',
+          where: 'Ground floor, in the third (east, right on the map) of the block’s three hexagonal sections.',
           indoor: true
         },
         {
           key: 'wc-west', name: 'West Wing Washroom', parent: 'library-block', pin: [872, 450],
           desc: 'Washroom in the Library & Academic Block.',
-          where: 'Far left (west) end of the block, on the upper floors (not the ground floor). Take the stairs inside.',
+          where: 'West end of the block (left on the map), on the upper floors: up the stairs inside, or without stairs from the Disability Access Path.',
           upstairs: true
         }
       ]

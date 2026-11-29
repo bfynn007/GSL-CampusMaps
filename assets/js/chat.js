@@ -531,24 +531,16 @@
      * washrooms with a confirmed step-free route are ranked.
      */
     function washroomList(result, ctx) {
-      var points = services.washroom.points;
-      var list = points.map(function (p) {
-        return { point: p, m: metresFrom({ svc: p.key, parent: p.parent, label: p.name }, ctx) };
-      });
-      var reachable = list.filter(function (x) { return x.m.ok; });
-      var top = list.filter(function (x) { return x.point.name === result.destination; })[0];
-      list.sort(function (a, b) { return (a === top ? -1 : b === top ? 1 : 0) || (a.m.ok ? a.m.metres : 1e9) - (b.m.ok ? b.m.metres : 1e9); });
-      var shortest = Math.min.apply(null, reachable.map(function (x) { return x.m.metres; }));
-      var label = result.stepFree ? 'Nearest step-free' : result.metres <= shortest ? 'Nearest' : 'Best option';
-      return 'There are ' + points.length + ' washrooms on campus. Distances ' + fromWords(result) +
-        (result.stepFree ? ' (Step-free on)' : '') + ':' +
-        '<ul class="chat-list">' + list.map(function (x) {
-          var p = x.point;
-          return '<li>' + (x === top ? '<span class="chat-tag">' + label + '</span> ' : '') + '<b>' + esc(p.name) + '</b> ' +
-            (x.m.ok ? (x.m.metres ? x.m.metres + ' m' : 'in the same building') : '<i>' + (result.stepFree ? 'no confirmed step-free route' : 'no route mapped') + '</i>') +
-            (x.m.ok && x.m.note ? '<br><small>' + esc(x.m.note) + '</small>' : '') + '</li>';
+      var rank = o.router.rankService('washroom', ctx.origin ? { from: ctx.origin } : {});
+      return 'There are ' + rank.items.length + ' washrooms on campus. Distances ' + fromWords(result) +
+        (rank.stepFree ? ' (Step-free on)' : '') + ':' +
+        '<ul class="chat-list">' + rank.items.map(function (x) {
+          var top = x.point.name === rank.recommended;
+          return '<li>' + (top ? '<span class="chat-tag">' + rank.label + '</span> ' : '') + '<b>' + esc(x.point.name) + '</b> ' +
+            (x.ok ? (x.metres ? x.metres + ' m' : 'in the same building') : '<i>' + (rank.stepFree ? 'no confirmed step-free route' : 'no route mapped') + '</i>') +
+            (x.ok && x.note ? '<br><small>' + esc(x.note) + '</small>' : '') + '</li>';
         }).join('') + '</ul>' +
-        (label === 'Best option' ? '<p class="chat-alt">The closer one is up stairs or inside a teaching block, so I&rsquo;ve shown the ' + esc(result.destination) + '.</p>' : '');
+        (rank.label === 'Best option' ? '<p class="chat-alt">The closer one is up stairs or inside a teaching block, so I&rsquo;ve shown the ' + esc(rank.recommended) + '.</p>' : '');
     }
 
     /** Step-free on and no washroom has a confirmed step-free route: say so, and name the nearest overall. */

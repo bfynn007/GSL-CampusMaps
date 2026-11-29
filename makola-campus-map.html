@@ -125,8 +125,6 @@
          target="_blank" rel="noopener">Locate the campus on Google Map</a>
     </p>
 
-    <p class="install-hint" id="installHint" hidden></p>
-
     <div class="stage">
       <!-- Map controls sit in their own row, so none of them cover a pin or its name. -->
       <div class="map-tools" id="mapTools">
@@ -169,6 +167,9 @@
       <p class="loc-status" id="locStatus" role="status" aria-live="polite" hidden></p>
       <section class="route-bar" id="routeBar" aria-label="Directions" hidden></section>
     </div>
+
+    <!-- Below the map, so appearing after load never pushes the map down. -->
+    <p class="install-hint" id="installHint" hidden></p>
   </main>
 </div>
 

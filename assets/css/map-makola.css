@@ -21,6 +21,17 @@
 .layer.glide{transition:transform .38s var(--ease)}
 .layer .pin{transform-origin:50% 100%; transform:translate(-50%,-100%) scale(calc(1 / var(--z, 1)))}
 .canvas.zoomed{touch-action:none; cursor:grab}
+/* ---------- the map fits the screen on wider displays ----------
+   The whole campus is visible without scrolling, and the Ask button in the
+   bottom-right corner sits beside the map rather than on it. */
+@media(min-width:721px){
+  .stage{max-width:calc((100vh - 290px) * 855 / 990 + 24px); min-width:min(100%, 420px); margin:0 auto}
+}
+/* Wide screens: the Ask button is well clear of the map, so the map can be taller. */
+@media(min-width:1180px){
+  .stage{max-width:calc((100vh - 215px) * 855 / 990 + 24px)}
+}
+
 /* ---------- the row of map controls above the plan ---------- */
 .map-tools{display:flex; align-items:center; justify-content:space-between; gap:8px; margin:0 0 10px}
 .whole-map{
@@ -152,6 +163,12 @@
 .fact.tally{color:var(--gold-700); background:#f8ecd8}
 .fact.warn{color:#8a3a2f; background:#f6e2dd}
 /* A hazard (building site) is a warning, not a destination. */
+.svc-list{list-style:none; margin:10px 0 0; padding:0}
+.svc-list li{display:flex; align-items:center; justify-content:space-between; gap:10px; padding:9px 0; border-top:1px solid var(--line)}
+.svc-list li:first-child{border-top:0}
+.svc-list b{font-size:14px}
+.svc-list small{display:block; color:var(--muted); font-size:12.5px; margin-top:2px}
+.dir-btn.small{margin-top:0; flex:none; min-height:44px; padding:6px 12px; font-size:.86rem}
 .fact.hazard{color:#5c3a00; background:#ffe3a3; font-weight:650}
 .info.hazard{border:2px solid #b7791f; border-top-width:6px}
 #list .glyph.hazard{background:#ffe3a3; color:#5c3a00}

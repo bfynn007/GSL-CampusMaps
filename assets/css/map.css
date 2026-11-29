@@ -185,6 +185,7 @@ main{padding:18px 0 60px}
 .pin:hover .bob,.pin:active .bob,.pin:focus-visible .bob,
 .pin:hover .ground,.pin:active .ground,.pin:focus-visible .ground{animation-play-state:paused}
 .bob{
+  position:relative;
   display:flex; flex-direction:column; align-items:center; gap:5px;
   will-change:transform;
   animation:bob var(--dur,2s) ease-in-out var(--d,0ms) infinite;
@@ -227,6 +228,13 @@ main{padding:18px 0 60px}
              border-color .2s, box-shadow .28s var(--ease),
              text-shadow .2s var(--ease), transform .3s var(--spring);
 }
+
+.canvas.measuring .bob,.canvas.measuring .ground{animation:none !important}
+/* Names that would overlap another (see declutter in makola-map.js): below the
+   arrow, or hidden until the pin is hovered, focused or selected. */
+.pin.chip-below .chip{position:absolute; top:calc(100% + 6px); left:50%; translate:-50% 0}
+.pin.chip-hidden .chip{visibility:hidden}
+.pin.chip-hidden:hover .chip,.pin.chip-hidden:focus-visible .chip,.pin.chip-hidden.hot .chip,.pin.chip-hidden.on .chip{visibility:visible}
 
 /* hover / keyboard focus: light the chip up */
 .pin:focus-visible{z-index:2000}

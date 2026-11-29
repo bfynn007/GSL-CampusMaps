@@ -31,9 +31,9 @@
   var search = document.getElementById('q');
 
   /** The button on every details card that starts directions. */
-  var DIR_BTN = '<button type="button" class="dir-btn">' +
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-    '<path d="M3 11l18-8-8 18-2-8-8-2z"/></svg>Directions</button>';
+  var DIR_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<path d="M3 11l18-8-8 18-2-8-8-2z"/></svg>';
+  var DIR_BTN = '<button type="button" class="dir-btn">' + DIR_ICON + 'Directions</button>';
 
   var shapeOf = function (id) { return shapes.querySelector('[data-id="' + id + '"]'); };
   // Deliberately document-wide: this also finds pointers in the service layer.
@@ -279,6 +279,7 @@
   // Keep the desktop details card beside its pointer once the zoom settles.
   layer.addEventListener('transitionend', function (event) {
     if (event.target !== layer) return;
+    declutter();
     var open = selected || svcSelected;
     if (open && pinOf(open)) map.placeCard(canvas, pinOf(open), info);
   });
@@ -321,6 +322,50 @@
 
   // ---- selection ------------------------------------------------------------
 
+  // ---- names that would overlap ----------------------------------------------
+  /*
+   * Two pins close together ("Main Washroom" and "East Wing Washroom") would
+   * print their names on top of each other. Names are placed in order (the
+   * selected pin first): one that would overlap a name already placed moves
+   * below its arrow, and if it still overlaps it is hidden until its pin is
+   * hovered, focused or selected.
+   */
+  var declutterFrame = 0;
+  function declutter() {
+    cancelAnimationFrame(declutterFrame);
+    declutterFrame = requestAnimationFrame(function () {
+      var list = [];
+      if (!svcpins.hidden) list = list.concat([].slice.call(svcpins.querySelectorAll('.pin')));
+      if (!pins.classList.contains('dim')) list = list.concat([].slice.call(pins.querySelectorAll('.pin')));
+      list.forEach(function (p) { p.classList.remove('chip-below', 'chip-hidden'); });
+      canvas.classList.add('measuring');      // pins hold still while their names are measured
+      list.sort(function (a, b) { return b.classList.contains('on') - a.classList.contains('on'); });
+      var kept = [];
+      function box(p) {
+        var c = p.querySelector('.chip');
+        if (!c) return null;
+        var r = c.getBoundingClientRect();
+        // Measured at rest (no bob), with a small gap.
+        return r.width && r.height ? { l: r.left - 2, r: r.right + 2, t: r.top - 2, b: r.bottom + 2 } : null;
+      }
+      function hits(r) { return kept.some(function (k) { return r.l < k.r && r.r > k.l && r.t < k.b && r.b > k.t; }); }
+      list.forEach(function (p) {
+        var r = box(p);
+        if (!r) return;
+        if (!hits(r)) { kept.push(r); return; }
+        p.classList.add('chip-below');
+        r = box(p);
+        if (r && !hits(r)) { kept.push(r); return; }
+        p.classList.remove('chip-below');
+        p.classList.add('chip-hidden');
+      });
+      canvas.classList.remove('measuring');
+    });
+  }
+  window.addEventListener('resize', declutter);
+  window.addEventListener('load', declutter);
+  setTimeout(declutter, 0);
+
   // ---- one sheet at a time ----------------------------------------------------
   /*
    * The place card, the directions card and the assistant never sit on top of
@@ -349,6 +394,7 @@
   }
 
   function clear(focusTo) {
+    if (svcSheet && !svcSelected && !selected) { svcSheet = null; hideInfo(focusTo); return; }
     if (svcSelected) {
       var svcPin = pinOf(svcSelected);
       if (svcPin) svcPin.classList.remove('on');
@@ -448,8 +494,10 @@
    * that is already showing turns it off.
    * @param {string|null} key a key of GSL.campus.services
    */
-  function setService(key) {
+  var svcSheet = null;     // the service whose sheet is open
+  function setService(key, opts) {
     clear();
+    svcSheet = null;
 
     // Wipe whatever layer was showing.
     shapes.querySelectorAll('.tone-red,.tone-blue,.soft-red,.soft-blue').forEach(function (el) {
@@ -492,6 +540,53 @@
       if (parent) parent.classList.add((own ? 'soft-' : 'tone-') + service.tone);
       if (own) own.classList.add('tone-' + service.tone);
     });
+    declutter();
+    if (opts && opts.sheet) serviceSheet(key);
+  }
+
+  /**
+   * The sheet a Clinic or Washrooms button opens: the clinic with its
+   * Directions, or every washroom (nearest first, from the router's own
+   * ranking) each with Directions. Close (or the button again) clears it all.
+   */
+  function serviceSheet(key) {
+    var service = SERVICES[key];
+    var body;
+    if (service.points.length === 1) {
+      var p = service.points[0];
+      body = '<h2 id="info-title">' + esc(p.name) + '</h2>' +
+        '<p class="desc">' + esc(p.desc) + '</p>' +
+        '<p class="where"><b>Where it is</b>' + esc(p.where) + '</p>' +
+        howToGet({ svc: p.key, parent: p.parent, label: p.name }) +
+        '<button type="button" class="dir-btn" data-svc-go="' + esc(p.key) + '">' + DIR_ICON + 'Directions</button>';
+    } else {
+      var rank = router.rankService(key);
+      var from = rank.live ? 'from where you are' : 'from ' + (/^the /i.test(rank.from) ? rank.from : 'the ' + rank.from);
+      body = '<h2 id="info-title">' + esc(service.name) + ' (' + service.points.length + ')</h2>' +
+        '<p class="desc">Distances ' + esc(from) + (rank.stepFree ? ' (Step-free on)' : '') + '.</p>' +
+        '<ul class="svc-list">' + rank.items.map(function (x) {
+          var top = x.point.name === rank.recommended;
+          return '<li>' + '<div><b>' + esc(x.point.name) + '</b>' + (top ? ' <span class="chat-tag">' + esc(rank.label) + '</span>' : '') +
+            '<small>' + (x.ok ? (x.metres ? x.metres + ' m' : 'in the same building') + (x.note ? ' &middot; ' + esc(x.note) : '')
+              : (rank.stepFree ? 'No confirmed step-free route' : 'No route mapped')) + '</small></div>' +
+            '<button type="button" class="dir-btn small" data-svc-go="' + esc(x.point.key) + '" aria-label="Directions to the ' + esc(x.point.name) + '">' + DIR_ICON + 'Directions</button></li>';
+        }).join('') + '</ul>';
+    }
+    info.classList.remove('hazard');
+    info.innerHTML = '<button type="button" class="close" aria-label="Close and clear the ' + esc(service.name.toLowerCase()) + '">' + icon('CLOSE') + '</button>' + body;
+    info.querySelectorAll('[data-svc-go]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var point = SVC_POINTS[b.dataset.svcGo];
+        clear(false);
+        router.to({ svc: point.key, parent: point.parent, label: point.name });
+        if (!routeBar.hidden) routeBar.focus({ preventScroll: true });
+      });
+    });
+    info.querySelector('.close').addEventListener('click', function () { setService(null); document.getElementById(service.button).focus(); });
+    svcSheet = key;
+    showInfo();
+    var anchor = svcpins.querySelector('.pin');
+    map.replayEntrance(info, function () { if (anchor) map.placeCard(canvas, anchor, info); });
   }
 
   function selectService(key) {
@@ -549,13 +644,14 @@
 
   Object.keys(SERVICES).forEach(function (key) {
     document.getElementById(SERVICES[key].button)
-      .addEventListener('click', function () { setService(key); });
+      .addEventListener('click', function () { setService(key, { sheet: true }); });
   });
 
   // ---- labels on / off ------------------------------------------------------
 
   map.createLabelsToggle(document.getElementById('btnLabels'), function (visible) {
     pins.classList.toggle('off', !visible);
+    declutter();
   });
 
   // ---- dismissal and repositioning ------------------------------------------
@@ -567,6 +663,7 @@
   document.addEventListener('keydown', function (event) {
     if (event.key !== 'Escape') return;
     if (dropdown.isOpen()) dropdown.close(true);
+    else if (svcSheet && !svcSelected) { var btn = document.getElementById(SERVICES[svcSheet].button); setService(null); btn.focus(); }
     else if (selected || svcSelected) clear();
     else if (!routeBar.hidden && routeBar.contains(document.activeElement)) {
       router.clear();
