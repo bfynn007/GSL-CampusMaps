@@ -41,8 +41,14 @@
 .route-line .lead{stroke:#2563eb; stroke-width:3; stroke-dasharray:1 6; opacity:.8}
 @keyframes route-flow{from{stroke-dashoffset:0} to{stroke-dashoffset:-16}}
 @media (prefers-reduced-motion:reduce){.route-line .casing,.route-line .path{animation:none}}
-.route-line .goal{fill:#2563eb; stroke:#fff; stroke-width:2.5}
-.route-line .goal-ring{fill:none; stroke:rgba(37,99,235,.5); stroke-width:2; transform-box:fill-box; transform-origin:center; animation:route-goal 1.8s ease-out infinite}
+/* Start: a green dot. Destination: a larger blue disc with a pulsing ring, red for an emergency. */
+.route-line .start-mark circle{fill:#1a6152; stroke:#fff; stroke-width:3}
+.route-line .start-mark .core{fill:#fff; stroke:none}
+.route-line .goal{fill:#2563eb; stroke:#fff; stroke-width:3}
+.route-line .end-mark .core{fill:#fff}
+.route-line.urgent .goal{fill:#b3261e}
+.route-line.urgent .goal-ring{stroke:rgba(179,38,30,.6)}
+.route-line .goal-ring{fill:none; stroke:rgba(37,99,235,.5); stroke-width:2.5; transform-box:fill-box; transform-origin:center; animation:route-goal 1.8s ease-out infinite}
 @keyframes route-goal{0%{transform:scale(.6); opacity:1} 100%{transform:scale(1.5); opacity:0}}
 @media (prefers-reduced-motion:reduce){.route-line .goal-ring{animation:none}}
 
@@ -52,6 +58,20 @@
 .route-bar .r-meta{color:var(--ink); font-weight:600}
 .route-bar .r-door,.route-bar .r-in,.route-bar .r-from,.route-bar .r-draft{flex-basis:100%}
 .route-bar .r-draft{font-size:.78rem; opacity:.85}
+.route-bar .r-head{flex-basis:100%; color:var(--ink); font-size:.95rem}
+.route-bar .r-head small{color:var(--muted); font-size:.82rem}
+.route-bar .r-access{flex-basis:100%; display:flex; align-items:flex-start; gap:6px; min-height:1.4em; color:var(--ink)}
+.route-bar .r-access svg{width:16px; height:16px; flex:none; margin-top:2px}
+.route-bar .r-access.ok{color:#14532d; font-weight:600}
+.route-bar .r-access.no{color:#7a2e00; font-weight:600}
+.route-bar .r-acts{flex-basis:100%; margin-top:4px}
+.route-bar .r-act{font:inherit; font-size:.88rem; min-height:36px; padding:6px 14px; border-radius:99px; border:1px solid var(--green); background:#fff; color:var(--green-700); font-weight:600; cursor:pointer}
+.route-bar .r-src{font-size:.78rem; color:var(--green-700); background:var(--green-100); border-radius:99px; padding:1px 8px}
+.route-bar .r-legend{flex-basis:100%; display:flex; align-items:center; gap:6px; font-size:.78rem}
+.route-bar .r-legend i{display:inline-block; width:10px; height:10px; border-radius:50%; border:2px solid #fff; box-shadow:0 0 0 1px var(--line)}
+.route-bar .r-legend .lg-start{background:#1a6152}
+.route-bar .r-legend .lg-end{background:#2563eb; margin-left:8px}
+.route-bar.urgent .r-legend .lg-end{background:#b3261e}
 .route-bar .r-flag{flex-basis:auto; color:#fff; background:var(--green); border-radius:99px; padding:1px 8px; font-size:.75rem; font-weight:600}
 .route-clear{
   position:absolute; top:6px; right:6px; width:28px; height:28px; padding:5px; border:0;

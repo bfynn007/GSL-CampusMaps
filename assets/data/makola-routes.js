@@ -7,19 +7,30 @@
  * it is not part of the deployed site) to move points, add links and mark closures,
  * then paste its export over this file.
  *
- * nodes  id -> { name, xy: [x, y] in plan space, kind, place, serves, step, staffOnly }
+ * nodes  id -> { name, xy: [x, y] in plan space, kind, place, serves, step, stepFree, staffOnly }
  *   kind    'gate' | 'door' | 'junction'
  *   place   the building this door belongs to (a key of GSL.campus.places)
  *   serves  extra things reached from this door: service-point keys
- *   step    'ramp' | 'stairs' | undefined (not yet known); drives the Step-free option
+ *   stepFree  true  = confirmed: a wheelchair user can get in here without steps
+ *             false = confirmed: there are steps at this entrance
+ *             null  = not known yet (Step-free never uses it, and says so)
+ *   step    'ramp' when the step-free way in is a ramp (only used for wording)
+ *   floor   the floor a door arrives on when it isn't the ground floor (the
+ *           first-floor walkway into the Administration Block)
+ *   reaches 'all' = from this door every floor of the building can be reached
+ *           without stairs (the Disability Access Path into the library)
+ *   indoor  true = a door reached from inside another building; never a start
  *   staffOnly  true = a door students don't use; routes never end there
  *   rooms   listings (the part before the comma, e.g. 'Finance Unit') this
  *           door is the way in for. Such a door is used only for those
  *           listings; the rest of the building routes to its other doors.
- * edges  [from, to] or [from, to, { blocked, stairs, note }]
+ * edges  [from, to] or [from, to, { blocked, stairs, stepFree, note }]
  *   blocked  ignored when routing (closed gate, works in progress); `note` is
  *            shown to walkers when avoiding it costs them a detour
- *   stairs   skipped by the Step-free option
+ *   stairs   the link has steps (so it is not step-free)
+ *   stepFree true / false / null for this link. When absent, `edgeStepFree`
+ *            below applies (and `stairs: true` always means false).
+ *   indoor   a link inside buildings (the first-floor walkway); never snapped to
  *   passage  a walkway through a building (its line may cross the outline)
  *   say      how the steps name a passage ("turn left into <say>")
  *
@@ -32,50 +43,61 @@ window.GSL.campus = window.GSL.campus || {};
 window.GSL.campus.routes = {
   status: 'draft',
   note: 'Routes follow the school’s plan. Paths are still being checked on site.',
+  // Confirmed by the school (2026-11-29): all outdoor paving is level, so an
+  // outdoor link is step-free unless it is tagged otherwise (the library
+  // walkway's stairs). Set to null if that ever stops being true.
+  edgeStepFree: true,
 
   nodes: {
     // ---- gate and entrance forecourt
-    'gate':          { name: 'Main Gate', xy: [575, 226], kind: 'gate', place: 'main-entrance' },
-    'seat':          { name: 'Shaded Seating Area', xy: [690, 335], kind: 'door', place: 'shaded-seating-area' },
+    'gate':          { name: 'Main Gate', xy: [575, 226], kind: 'gate', place: 'main-entrance', stepFree: true },
+    'seat':          { name: 'Shaded Seating Area', xy: [690, 335], kind: 'door', place: 'shaded-seating-area', stepFree: true },
     'y2':            { name: 'Car park exit', xy: [740, 395], kind: 'junction' },
     'j-cp':          { name: 'Forecourt', xy: [765, 310], kind: 'junction' },
-    'carpark':       { name: 'Car Park', xy: [770, 240], kind: 'door', place: 'car-park' },
-    'mcp':           { name: 'Main Car Park', xy: [600, 400], kind: 'door', place: 'main-car-park' },
+    'carpark':       { name: 'Car Park', xy: [770, 240], kind: 'door', place: 'car-park', stepFree: true },
+    'mcp':           { name: 'Main Car Park', xy: [600, 400], kind: 'door', place: 'main-car-park', stepFree: true },
     'exit':          { name: 'Pedestrian exit', xy: [790, 432], kind: 'junction' },
 
     // ---- library block, its ramp and the rear path
-    'lib-ramp':      { name: 'Library ramp entrance', xy: [835, 432], kind: 'door', place: 'library-block', serves: ['wc-west', 'disability-path'], step: 'ramp' },
+    'lib-ramp':      { name: 'Library ramp entrance', xy: [835, 432], kind: 'door', place: 'library-block', serves: ['wc-west', 'disability-path'], step: 'ramp', stepFree: true, reaches: 'all' },
     'ramp-s':        { name: 'Library forecourt', xy: [835, 462], kind: 'junction' },
     'rear-w':        { name: 'Rear path', xy: [800, 380], kind: 'junction' },
-    'canteen-door':  { name: 'Canteen', xy: [880, 380], kind: 'door', place: 'canteen' },
+    'canteen-door':  { name: 'Canteen', xy: [880, 380], kind: 'door', place: 'canteen', stepFree: true },
+    // Canteen access (school, 2026-11-29): the door facing the Library & Academic Block has
+    // only a small raise a wheelchair manages; the west door has small stairs. Clinic door level.
     // West door, facing the Shaded Seating Area and the car park (confirmed by the school).
-    'canteen-west':  { name: 'Canteen, west door', xy: [845, 300], kind: 'door', place: 'canteen' },
-    'clinic-door':   { name: 'Campus Clinic', xy: [904, 380], kind: 'door', place: 'canteen', serves: ['clinic'] },
-    'wcmain-door':   { name: 'Main Washroom', xy: [1012, 380], kind: 'door', place: 'washroom-stores-block', serves: ['wc-main'] },
+    'canteen-west':  { name: 'Canteen, west door', xy: [845, 300], kind: 'door', place: 'canteen', stepFree: false },
+    'clinic-door':   { name: 'Campus Clinic', xy: [904, 380], kind: 'door', place: 'canteen', serves: ['clinic'], rooms: ['Campus Clinic'], stepFree: true },
+    'wcmain-door':   { name: 'Main Washroom', xy: [1012, 380], kind: 'door', place: 'washroom-stores-block', serves: ['wc-main'], stepFree: false },
     // Walkway with stairs through the narrow section between the library's second
     // and third hexagonal sections, joining the plaza to the rear path (confirmed
     // by the school). The strip down the block's east side is NOT walkable.
     'gap-n':         { name: 'Library walkway, rear path end', xy: [997, 381], kind: 'junction' },
     'gap-s':         { name: 'Library walkway, plaza end', xy: [997, 475], kind: 'junction' },
     // East Wing Washroom: ground floor, in the third hexagonal section (confirmed by the school).
-    'wc-east-door':  { name: 'East Wing Washroom', xy: [1036, 471], kind: 'door', place: 'library-block', serves: ['wc-east'] },
+    'wc-east-door':  { name: 'East Wing Washroom', xy: [1036, 471], kind: 'door', place: 'library-block', serves: ['wc-east'], stepFree: null },
 
     // ---- plaza north of the pool
     'plaza-w':       { name: 'Plaza', xy: [880, 474], kind: 'junction' },
-    'lib-south':     { name: 'Library plaza entrance', xy: [960, 474], kind: 'door', place: 'library-block' },
+    'lib-south':     { name: 'Library plaza entrance', xy: [960, 474], kind: 'door', place: 'library-block', stepFree: null },
     'plaza-m':       { name: 'Plaza', xy: [1010, 476], kind: 'junction' },
     'plaza-e':       { name: 'Plaza', xy: [1075, 470], kind: 'junction' },
     'pool-w':        { name: 'Beside the pool', xy: [895, 500], kind: 'junction' },
 
     // ---- administration block, fountain and dome
-    'admin-door':    { name: 'Administration Block', xy: [895, 560], kind: 'door', place: 'administration-block' },
+    'admin-door':    { name: 'Administration Block', xy: [895, 560], kind: 'door', place: 'administration-block', stepFree: true },
     'admin-e':       { name: 'Beside the Administration Block', xy: [897, 700], kind: 'junction' },
     'corr-m':        { name: 'Between the Administration Block and the Dome', xy: [897, 730], kind: 'junction' },
+    // Dome access (school, 2026-11-29): the fountain-side door has stairs and a ramp; this side door has stairs only.
     // Side door in the middle of the Dome's long wall facing the Administration Block (confirmed by the school).
-    'dome-west':     { name: 'The Dome, side door', xy: [921, 730], kind: 'door', place: 'the-dome' },
+    'dome-west':     { name: 'The Dome, side door', xy: [921, 730], kind: 'door', place: 'the-dome', stepFree: false },
     'corr-s':        { name: 'Between the Administration Block and the Dome', xy: [897, 780], kind: 'junction' },
-    'admin-wing':    { name: 'Administration Block, long wing', xy: [872, 780], kind: 'door', place: 'administration-block', rooms: ['Finance Unit'] },
+    'admin-wing':    { name: 'Administration Block, long wing', xy: [872, 780], kind: 'door', place: 'administration-block', rooms: ['Finance Unit'], stepFree: null },
     'admin-se':      { name: 'South end of the corridor', xy: [897, 883], kind: 'junction' },
+    // The first-floor walkway from the Library & Academic Block arrives here (school, 2026-11-29):
+    // in by the Disability Access Path, then across without stairs to the Administration Block's
+    // first floor (Part Two hall, Post Call Classroom, the Hall above the Finance Unit wing).
+    'admin-walkway': { name: 'Administration Block, first-floor walkway', xy: [835, 484], kind: 'door', place: 'administration-block', floor: 'first', indoor: true, stepFree: true },
 
     // ---- the southern edge and the east side of the Dome
     'w4':            { name: 'Western path, south end', xy: [762, 885], kind: 'junction' },
@@ -85,17 +107,17 @@ window.GSL.campus.routes = {
     'dome-e':        { name: 'East of the Dome', xy: [1100, 730], kind: 'junction' },
     'dome-ne':       { name: 'Dome, north-east corner', xy: [1097, 574], kind: 'junction' },
     'pool-s':        { name: 'South of the pool', xy: [935, 572], kind: 'junction' },
-    'fountain-view': { name: 'Justice Fountain', xy: [975, 570], kind: 'door', place: 'justice-fountain' },
-    'dome-door':     { name: 'The Dome', xy: [1000, 572], kind: 'door', place: 'the-dome' },
+    'fountain-view': { name: 'Justice Fountain', xy: [975, 570], kind: 'door', place: 'justice-fountain', stepFree: true },
+    'dome-door':     { name: 'The Dome', xy: [1000, 572], kind: 'door', place: 'the-dome', step: 'ramp', stepFree: true },
 
     // ---- western path: management car park, services, southern block
     'w1':            { name: 'Western path', xy: [762, 486], kind: 'junction' },
-    'mgmt':          { name: 'Management Car Park', xy: [713, 500], kind: 'door', place: 'management-car-park' },
+    'mgmt':          { name: 'Management Car Park', xy: [713, 500], kind: 'door', place: 'management-car-park', stepFree: true },
     'w2':            { name: 'Western path', xy: [762, 650], kind: 'junction' },
     'w3':            { name: 'Western path', xy: [762, 830], kind: 'junction' },
     'sw':            { name: 'Services path', xy: [668, 830], kind: 'junction' },
-    'svc-door':      { name: 'Services Block', xy: [660, 780], kind: 'door', place: 'services-block' },
-    'sss-door':      { name: 'Southern Student Services', xy: [683, 872], kind: 'door', place: 'southern-student-services' },
+    'svc-door':      { name: 'Services Block', xy: [660, 780], kind: 'door', place: 'services-block', stepFree: false },
+    'sss-door':      { name: 'Southern Student Services', xy: [683, 872], kind: 'door', place: 'southern-student-services', stepFree: true },
 
     // ---- across the Main Car Park and the striped walkway down to the Services Block
     'mcp-w':         { name: 'Main Car Park, west', xy: [430, 440], kind: 'junction' },
@@ -120,7 +142,8 @@ window.GSL.campus.routes = {
     ['y2', 'exit'], ['exit', 'ramp-s'], ['ramp-s', 'lib-ramp'], ['exit', 'rear-w'],
     ['ramp-s', 'plaza-w'],
     ['rear-w', 'canteen-door'], ['canteen-door', 'clinic-door'], ['clinic-door', 'gap-n'], ['gap-n', 'wcmain-door'],
-    ['gap-s', 'gap-n', { stairs: true, passage: true, say: 'the walkway between the second and third sections of the Library & Academic Block' }],
+    ['gap-s', 'gap-n', { stairs: true, stepFree: false, passage: true, say: 'the walkway between the second and third sections of the Library & Academic Block' }],
+    ['lib-ramp', 'admin-walkway', { indoor: true, passage: true, stepFree: true, say: 'the first-floor walkway to the Administration Block' }],
     ['plaza-w', 'lib-south'], ['lib-south', 'gap-s'], ['gap-s', 'plaza-m'], ['plaza-m', 'wc-east-door'], ['wc-east-door', 'plaza-e'],
     ['plaza-w', 'pool-w'], ['pool-w', 'admin-door'], ['admin-door', 'pool-s'], ['pool-s', 'fountain-view'],
     ['fountain-view', 'dome-door'], ['admin-door', 'admin-e'], ['admin-e', 'corr-m'], ['corr-m', 'corr-s'], ['corr-m', 'dome-west'], ['admin-wing', 'corr-m'], ['corr-s', 'admin-wing'],

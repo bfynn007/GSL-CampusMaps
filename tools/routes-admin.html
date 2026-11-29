@@ -147,17 +147,23 @@ window.addEventListener('DOMContentLoaded', function () {
   function showProps() {
     if (selEdge != null && data.edges[selEdge]) {
       var e = data.edges[selEdge], blocked = !!(e[2] && e[2].blocked), stairs = !!(e[2] && e[2].stairs);
+      var esf = e[2] && e[2].stepFree !== undefined ? String(e[2].stepFree) : '';
       props.innerHTML = '<b>' + e[0] + ' &harr; ' + e[1] + '</b>' +
         field('Closed to walkers', '<input type="checkbox" id="pBlocked"' + (blocked ? ' checked' : '') + '> blocked (e.g. closed gate)') +
         field('Steps', '<input type="checkbox" id="pStairs"' + (stairs ? ' checked' : '') + '> has stairs (skipped by Step-free)') +
+        field('Step-free (blank = the file default, edgeStepFree)', '<select id="pEsf">' + [['', 'default'], ['true', 'confirmed step-free'], ['false', 'not step-free'], ['null', 'unknown']].map(function (o) { return '<option value="' + o[0] + '"' + (esf === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>') +
         field('Note (shown to walkers when this link is closed)', '<input type="text" id="pNote" value="' + ((e[2] && e[2].note) || '').replace(/"/g, '&quot;') + '">') +
         '<p><button type="button" id="pDel">Delete link</button></p>';
-      props.querySelectorAll('#pBlocked,#pStairs,#pNote').forEach(function (i) {
+      props.querySelectorAll('#pBlocked,#pStairs,#pNote,#pEsf').forEach(function (i) {
         i.onchange = i.oninput = function () {
           var b = props.querySelector('#pBlocked').checked, st = props.querySelector('#pStairs').checked, n = props.querySelector('#pNote').value;
-          var keep = e[2] && e[2].passage ? { passage: true, say: e[2].say } : {};
+          var sf = props.querySelector('#pEsf').value;
+          var keep = {};
+          if (e[2] && e[2].passage) { keep.passage = true; keep.say = e[2].say; }
+          if (e[2] && e[2].indoor) keep.indoor = true;
+          if (sf) keep.stepFree = JSON.parse(sf);
           e.length = 2;
-          if (b || st || n || keep.passage) e[2] = Object.assign(keep, b ? { blocked: true } : {}, st ? { stairs: true } : {}, n ? { note: n } : {});
+          if (b || st || n || Object.keys(keep).length) e[2] = Object.assign(keep, b ? { blocked: true } : {}, st ? { stairs: true } : {}, n ? { note: n } : {});
           persist(); draw();
         };
       });
@@ -174,7 +180,8 @@ window.addEventListener('DOMContentLoaded', function () {
       field('Building this door belongs to', '<select id="pPlace">' + placeOpts + '</select>') +
       field('Also reaches (service point keys, comma separated)', '<input type="text" id="pServes" value="' + (n.serves || []).join(', ') + '">') +
       field('Students', '<input type="checkbox" id="pStaff"' + (n.staffOnly ? ' checked' : '') + '> staff only: students do not use this door') +
-      field('Step', '<select id="pStep">' + ['', 'ramp', 'stairs'].map(function (k) { return '<option value="' + k + '"' + ((n.step || '') === k ? ' selected' : '') + '>' + (k || 'unknown') + '</option>'; }).join('') + '</select>') +
+      field('Way in', '<select id="pStep">' + ['', 'ramp', 'stairs'].map(function (k) { return '<option value="' + k + '"' + ((n.step || '') === k ? ' selected' : '') + '>' + (k || 'not stated') + '</option>'; }).join('') + '</select>') +
+      field('Step-free entrance', '<select id="pSf">' + [['null', 'unknown'], ['true', 'confirmed step-free'], ['false', 'steps at the entrance']].map(function (o) { return '<option value="' + o[0] + '"' + (String(n.stepFree === undefined ? null : n.stepFree) === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>') +
       '<p><button type="button" id="pDel">Delete point</button></p>';
     function apply() {
       n.name = props.querySelector('#pName').value || 'Point';
@@ -183,6 +190,7 @@ window.addEventListener('DOMContentLoaded', function () {
       var s = props.querySelector('#pServes').value.split(',').map(function (x) { return x.trim(); }).filter(Boolean);
       n.serves = s.length ? s : undefined;
       n.step = props.querySelector('#pStep').value || undefined;
+      n.stepFree = JSON.parse(props.querySelector('#pSf').value);
       n.staffOnly = props.querySelector('#pStaff').checked || undefined;
       persist(); draw();
     }
@@ -201,7 +209,8 @@ window.addEventListener('DOMContentLoaded', function () {
     out.value = ['window.GSL = window.GSL || {};', 'window.GSL.campus = window.GSL.campus || {};', '',
       'window.GSL.campus.routes = {',
       '  status: ' + JSON.stringify(data.status) + ',',
-      '  note: ' + JSON.stringify(data.note) + ',', '',
+      '  note: ' + JSON.stringify(data.note) + ',',
+      '  edgeStepFree: ' + JSON.stringify(data.edgeStepFree === undefined ? null : data.edgeStepFree) + ',', '',
       '  nodes: {', lines.join(',' + nl), '  },', '',
       '  edges: [', '    ' + edges.join(',' + nl + '    '), '  ]', '};', ''].join(nl);
   }

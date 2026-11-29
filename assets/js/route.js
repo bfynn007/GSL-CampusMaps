@@ -4,21 +4,31 @@
  * Needs GSL.geo (for real distances), GSL.campus (places, services, routes)
  * and the self-hosted ngraph libraries (assets/vendor/).
  *
- *   var router = GSL.route.init({ layer, bar, locator });
+ *   var router = GSL.route.init({ layer, bar, locator, onRoute });
  *   router.to({ place: 'administration-block', room: 'Registry, ground floor' });
- *   router.to({ svc: 'wc-main' });          // a clinic / washroom point
+ *   router.to({ svc: 'wc-main' }, { from: 'the-dome', source: 'chat' });
+ *   router.measure({ place: 'canteen' });   // distance only, nothing drawn
  *   router.update(fix);                     // call on every position fix
  *   router.clear();
  *
  * Where a route starts: the live blue dot (snapped to the nearest path), or,
- * with no position, a door the walker picks (the main gate until they do).
- * "Step-free" prefers ramp entrances and skips any link tagged `stairs`.
+ * with no position, the building picked in "From" (the Main Entrance until the
+ * walker or the assistant picks another; clearing the route puts it back).
+ *
+ * Step-free: only links and doors CONFIRMED step-free are used (`stepFree:
+ * true` in makola-routes.js). If there is no such route, or the destination's
+ * access isn't known, no line is drawn and the card says so plainly. A normal
+ * route is never drawn while Step-free is on.
+ *
+ * Distances: each step is rounded to 5 m and the total shown is the sum of the
+ * steps, so the two always agree.
  *
  * Wording only ever names buildings and places from the campus data ("the
  * Administration Block"), never the network's own door or path labels, which
  * are working names for editing and not confirmed on site.
  *
- * The line only covers outdoor paths up to the building. Inside a building the
+ * The line only covers outdoor paths up to the building (plus the first-floor
+ * walkway from the library to the Administration Block). Inside a building the
  * floor and wing are given in words from the places data.
  */
 (function (GSL) {
@@ -38,6 +48,7 @@
   // this much further away, so visitors are sent to the Main Washroom unless
   // they are already in, or right beside, that block.
   var INDOOR_EXTRA_M = 25;
+  var DEFAULT_START = 'gate';       // the Main Entrance
 
   var plan = GSL.campus.plan;
 
@@ -75,11 +86,36 @@
     return best;
   }
 
+  // ---- step-free facts --------------------------------------------------------
+
+  /** true / false / null (unknown) for a link. */
+  function edgeStepFree(edge) {
+    var tag = edge[2] || {};
+    if (tag.stepFree !== undefined) return tag.stepFree;
+    if (tag.stairs) return false;
+    var d = GSL.campus.routes.edgeStepFree;
+    return d === undefined ? null : d;
+  }
+
+  /** true / false / null (unknown) for a door. */
+  function doorStepFree(node) {
+    return node.stepFree === undefined ? null : node.stepFree;
+  }
+
+  /** The floor named in a listing's detail ("first floor, ..."), 'ground' by default. */
+  function floorOf(text) {
+    var t = String(text || '').toLowerCase();
+    if (/\bground floor/.test(t)) return 'ground';
+    var m = t.match(/\b(first|second|third|upper|top) floors?\b/);
+    return m ? (m[1] === 'top' ? 'upper' : m[1]) : 'ground';
+  }
+
   // ---- the graph ------------------------------------------------------------
 
   /**
    * A fresh graph each time (it is tiny), so closing or reopening a link in
-   * the data takes effect on the next route. Links marked blocked are left out.
+   * the data takes effect on the next route. Links marked blocked are left out,
+   * and in step-free mode so is every link not confirmed step-free.
    */
   function buildGraph(routes, stepFree, openAll) {
     var graph = createGraph();
@@ -92,10 +128,18 @@
     return graph;
   }
 
-  /** A link walkers can't use: closed, or (in step-free mode) tagged as stairs. */
+  /** A link walkers can't use: closed, or (in step-free mode) not confirmed step-free. */
   function isClosed(edge, stepFree, openAll) {
     var tag = edge[2] || {};
-    return !!((tag.blocked && !openAll) || (stepFree && tag.stairs));
+    return !!((tag.blocked && !openAll) || (stepFree && edgeStepFree(edge) !== true));
+  }
+
+  function edgeTag(routes, x, y) {
+    for (var k = 0; k < routes.edges.length; k++) {
+      var e = routes.edges[k];
+      if ((e[0] === x && e[1] === y) || (e[0] === y && e[1] === x)) return e[2] || {};
+    }
+    return {};
   }
 
   // ---- buildings a line must not cut through ---------------------------------
@@ -183,7 +227,7 @@
     // Nearest first; the building check runs only until one link is clear.
     var options = [];
     routes.edges.forEach(function (edge) {
-      if (isClosed(edge, stepFree, openAll)) return;
+      if (isClosed(edge, stepFree, openAll) || (edge[2] && edge[2].indoor)) return;
       var a = routes.nodes[edge[0]].xy, b = routes.nodes[edge[1]].xy;
       var s = project(point, a, b);
       var d = metres(point, s.xy);
@@ -221,41 +265,53 @@
     return key ? servicePoint(key) : null;
   }
 
-  /** True when the point a door leads to (out of `keys`) is only reached by stairs. */
-  function upstairsVia(door, keys) {
-    var point = pointVia(door, keys);
-    return !!(point && point.upstairs);
-  }
-
-  /** The doors that reach a target, from the routes data. */
+  /**
+   * The doors that reach a target, from the routes data.
+   * @returns {{doors: string[], reason?: string}} in step-free mode an empty
+   *   list comes with a reason: 'steps' (every way in has steps) or 'unknown'
+   */
   function doorsFor(routes, target, stepFree) {
     // Doors students are not meant to use never end a route.
     var ids = Object.keys(routes.nodes).filter(function (id) { return !routes.nodes[id].staffOnly; });
+    function serves(n, key) { return (n.serves || []).indexOf(key) >= 0; }
     var direct = ids.filter(function (id) {
       var n = routes.nodes[id];
-      var serves = n.serves || [];
-      if (target.svcKeys) return target.svcKeys.some(function (key) { return serves.indexOf(key) >= 0; });
-      return target.svc ? serves.indexOf(target.svc) >= 0
-        : n.place === target.place || serves.indexOf(target.place) >= 0;
+      if (target.svcKeys) return target.svcKeys.some(function (key) { return serves(n, key); });
+      return target.svc ? serves(n, target.svc) : n.place === target.place || serves(n, target.place);
     });
+    // A service point with no door of its own is reached through its building.
+    if (target.svc && !direct.length) {
+      direct = ids.filter(function (id) { return routes.nodes[id].place === target.parent && !routes.nodes[id].floor; });
+    }
+
+    /** The floor that has to be reached through this door. */
+    function floorVia(id) {
+      if (target.svcKeys || target.svc) {
+        var point = pointVia(routes.nodes[id], target.svcKeys || [target.svc]) || servicePoint(target.svc);
+        return point && point.upstairs ? 'upper' : 'ground';
+      }
+      return target.floor || 'ground';
+    }
+    // A door onto another floor (the first-floor walkway) only serves that floor.
+    var normal = direct.filter(function (id) { var n = routes.nodes[id]; return !n.floor || n.floor === floorVia(id); });
     if (target.place && !target.svc) {
       // A door kept for particular rooms ("Finance Unit") is used for those
       // rooms only, unless the building has no other way in.
-      var forRoom = direct.filter(function (id) { return (routes.nodes[id].rooms || []).indexOf(target.listing) >= 0; });
-      var general = direct.filter(function (id) { return !routes.nodes[id].rooms; });
-      direct = forRoom.length ? forRoom : general.length ? general : direct;
+      var forRoom = normal.filter(function (id) { return (routes.nodes[id].rooms || []).indexOf(target.listing) >= 0; });
+      var general = normal.filter(function (id) { return !routes.nodes[id].rooms; });
+      normal = forRoom.length ? forRoom : general.length ? general : normal;
     }
-    var found = direct.length || target.svcKeys || !target.svc ? direct
-      // A service point with no door of its own is reached through its building.
-      : ids.filter(function (id) { return routes.nodes[id].place === target.parent; });
-    if (!stepFree) return found;
-    if (target.svcKeys) {
-      // "Nearest" in step-free mode: leave out points only reached by stairs.
-      found = found.filter(function (id) { return !upstairsVia(routes.nodes[id], target.svcKeys); });
-    }
-    var open = found.filter(function (id) { return routes.nodes[id].step !== 'stairs'; });
-    var ramps = open.filter(function (id) { return routes.nodes[id].step === 'ramp'; });
-    return ramps.length ? ramps : open;       // a confirmed ramp wins when there is one
+    if (!stepFree) return { doors: normal };
+
+    // Step-free: a confirmed step-free door that reaches the right floor
+    // without stairs (the ground floor, or every floor for `reaches: 'all'`).
+    var ok = direct.filter(function (id) {
+      var n = routes.nodes[id];
+      return doorStepFree(n) === true && (n.reaches === 'all' || (n.floor || 'ground') === floorVia(id));
+    });
+    if (ok.length) return { doors: ok };
+    var stepped = direct.filter(function (id) { return doorStepFree(routes.nodes[id]) === false; });
+    return { doors: [], reason: direct.length && stepped.length === direct.length ? 'steps' : 'unknown' };
   }
 
   // ---- naming: only places from the campus data -------------------------------
@@ -270,54 +326,112 @@
     if (polygons) return polygons;
     var places = GSL.campus.places;
     polygons = Object.keys(places).filter(function (id) { return !places[id].restricted; }).map(function (id) {
-      return {
-        name: places[id].name, open: !!places[id].open,
-        poly: places[id].shape.trim().split(/\s+/).map(function (pair) { return pair.split(',').map(Number); })
-      };
+      var poly = parseShape(places[id].shape);
+      return { id: id, name: places[id].name, open: !!places[id].open, poly: poly, area: area(poly) };
     });
     return polygons;
   }
+
+  function area(poly) {
+    var sum = 0;
+    for (var i = 0, j = poly.length - 1; i < poly.length; j = i++) sum += (poly[j][0] + poly[i][0]) * (poly[j][1] - poly[i][1]);
+    return Math.abs(sum / 2);
+  }
+
+  // Open ground bigger than this (the Main Car Park) is too big to face or walk "beside".
+  var BIG_OPEN = 20000;
 
   function polygonDistance(point, poly) {
     var inside = false, best = Infinity;
     for (var i = 0, j = poly.length - 1; i < poly.length; j = i++) {
       var xi = poly[i][0], yi = poly[i][1], xj = poly[j][0], yj = poly[j][1];
       if ((yi > point[1]) !== (yj > point[1]) && point[0] < (xj - xi) * (point[1] - yi) / (yj - yi) + xi) inside = !inside;
-      best = Math.min(best, Math.hypot(point[0] - project(point, poly[j], poly[i]).xy[0], point[1] - project(point, poly[j], poly[i]).xy[1]));
+      var s = project(point, poly[j], poly[i]).xy;
+      best = Math.min(best, Math.hypot(point[0] - s[0], point[1] - s[1]));
     }
     return inside ? 0 : best;
+  }
+
+  /**
+   * A frame of reference for the first step. Either the first place the first
+   * stretch points at ({ face: name }), or, when nothing is in line, the
+   * building right beside it ({ side: 'left'|'right', name }). Never the place
+   * being left, nor big open ground. null when there is nothing to go by.
+   */
+  function frameOfReference(start, next, leaving) {
+    var dx = next[0] - start[0], dy = next[1] - start[1], len = Math.hypot(dx, dy);
+    if (!len) return null;
+    var list = placePolygons().filter(function (p) {
+      return p.id !== leaving && !insidePolygon(start, p.poly) && !(p.open && p.area > BIG_OPEN);
+    });
+    for (var t = 6; t < 200; t += 4) {         // about 30 m ahead; further is no help
+      var p = [start[0] + dx / len * t, start[1] + dy / len * t];
+      for (var k = 0; k < list.length; k++) if (insidePolygon(p, list[k].poly)) return { face: list[k].name };
+    }
+    var mid = [(start[0] + next[0]) / 2, (start[1] + next[1]) / 2], best = null;
+    list.forEach(function (q) {
+      var d = polygonDistance(mid, q.poly);
+      if (d < 45 && (!best || d < best.d)) best = { d: d, q: q };
+    });
+    if (!best) return null;
+    var c = best.q.poly.reduce(function (acc, pt) { return [acc[0] + pt[0] / best.q.poly.length, acc[1] + pt[1] / best.q.poly.length]; }, [0, 0]);
+    // Plan y grows downward: a positive cross product puts the building on the right.
+    var cross = dx * (c[1] - start[1]) - dy * (c[0] - start[0]);
+    return { side: cross > 0 ? 'right' : 'left', name: best.q.name };
   }
 
   // ---- step-by-step wording ---------------------------------------------------
 
   function roundTo5(m) { return Math.max(5, Math.round(m / 5) * 5); }
 
+  /** The name a door goes by in a sentence: the place it serves, else its building. */
+  function doorName(routes, id) {
+    var n = routes.nodes[id] || {}, places = GSL.campus.places;
+    var via = (n.serves || []).filter(function (k) { return places[k]; })[0];
+    return via ? places[via].name : n.place && places[n.place] ? places[n.place].name : '';
+  }
+
   /**
    * Plain-words steps for a path of node ids. A step ends where the walker has
-   * to turn (35 degrees or more) or at the destination. Left and right come
-   * from the path's own geometry, so they hold however the plan is rotated.
+   * to turn (35 degrees or more), where they go indoors, or at the destination.
+   * Left and right come from the path's own geometry, so they hold however the
+   * plan is rotated. Each step carries its own rounded distance `m`; callers
+   * add those up for the total, so the total always equals the steps.
    * @param {Array} path the same points' plan positions (the first may be the
    *   walker's own snapped position, which is not a network point)
    * @param {string} destination the name to walk to, from the campus data
+   * @param {object} [opt] { leadMetres: walk from the dot onto the path,
+   *   leaving: the place id the walk starts from, endVia: the name of the
+   *   ramp the route ends at when that is the way in (Disability Access Path) }
+   * @returns {Array<{text:string, m:number}>} with .turns for spoken guidance
    */
-  function stepsFor(routes, ids, path, destination) {
-    var out = [], run = 0, passing = '', runDir = null, through = null;
-    function passageBetween(x, y) {
-      for (var k = 0; k < routes.edges.length; k++) {
-        var e = routes.edges[k];
-        if (e[2] && e[2].passage && ((e[0] === x && e[1] === y) || (e[0] === y && e[1] === x))) return e[2];
-      }
-      return null;
-    }
-    out.turns = [];             // { xy, text } where each turn is, for spoken guidance
+  function stepsFor(routes, ids, path, destination, opt) {
+    opt = opt || {};
+    var legs = [], run = opt.leadMetres || 0, passing = '', runDir = null, through = null;
+    var turns = [];
     function angleBetween(v1, v2) {
       // Plan y grows downward, so a positive angle is a turn to the right.
       return Math.atan2(v1[0] * v2[1] - v1[1] * v2[0], v1[0] * v2[0] + v1[1] * v2[1]) * 180 / Math.PI;
     }
+    function pastText(towards) {
+      return through ? ' through the walkway' + (through.stairs ? ', using its stairs' : '')
+        : passing && passing !== towards ? ' past ' + the(passing) : '';
+    }
+    function reset() { run = 0; passing = ''; runDir = null; through = null; }
+
     for (var i = 1; i < ids.length; i++) {
       var a = path[i - 1], b = path[i];
+      var tag = edgeTag(routes, ids[i - 1], ids[i]);
+      if (tag.indoor) {
+        // Going indoors (the first-floor walkway): finish the outdoor part at the door.
+        var door = doorName(routes, ids[i - 1]);
+        if (run > 0.5) legs.push({ kind: 'to', m: run, past: pastText(door), to: door });
+        legs.push({ kind: 'indoor', m: metres(a, b), say: tag.say || 'the walkway', from: door, to: destination });
+        reset();
+        continue;
+      }
       run += metres(a, b);
-      through = through || passageBetween(ids[i - 1], ids[i]);
+      if (tag.passage) through = through || tag;
       var last = i === ids.length - 1;
       var turn = '', verb = 'turn';
       if (!runDir) runDir = [b[0] - a[0], b[1] - a[1]];
@@ -326,11 +440,13 @@
         var v1 = [b[0] - a[0], b[1] - a[1]], v2 = [c[0] - b[0], c[1] - b[1]];
         var angle = angleBetween(v1, v2);
         var drift = angleBetween(runDir, v2);
+        var nextIndoor = edgeTag(routes, ids[i], ids[i + 1]).indoor;
+        if (nextIndoor) continue;                 // the indoor leg says what happens next
         if (Math.abs(angle) >= 35) turn = angle > 0 ? 'right' : 'left';
         // Several gentle bends that add up to a real change of direction.
         else if (Math.abs(drift) >= 40) { turn = drift > 0 ? 'right' : 'left'; verb = 'bear'; }
         // A turn a few steps from the start isn't worth a step of its own.
-        if (turn && !out.length && run < 8) { turn = ''; runDir = v2; }
+        if (turn && !legs.length && run < 8) { turn = ''; runDir = v2; }
         if (!turn) {
           // Walking straight past a building's door: worth naming once ("past the Canteen").
           var node = routes.nodes[ids[i]] || {};
@@ -340,17 +456,63 @@
           continue;
         }
       }
-      var towards = last ? destination : headingFor(routes, ids, i, destination);
-      var past = through ? ' through the walkway' + (through.stairs ? ', using its stairs' : '')
-        : passing && passing !== towards ? ' past ' + the(passing) : '';
-      if (last) { out.push('Walk ' + roundTo5(run) + ' m' + past + ' to ' + the(destination) + '.'); break; }
+      if (last) { legs.push({ kind: 'end', m: run, past: pastText(destination), to: destination, via: opt.endVia }); break; }
+      var towards = headingFor(routes, ids, i, opt.building || destination);
       // Turning into a walkway through a building: name the walkway, not the building.
-      var into = passageBetween(ids[i], ids[i + 1]);
-      var where = into && into.say ? 'into ' + into.say : 'towards ' + the(towards);
-      out.push('Walk ' + roundTo5(run) + ' m' + past + ', then ' + verb + ' ' + turn + ' ' + where + '.');
-      out.turns.push({ xy: b, text: (verb === 'bear' ? 'Bear ' : 'Turn ') + turn + ' ' + where + '.' });
-      run = 0; passing = ''; runDir = null; through = null;
+      var into = edgeTag(routes, ids[i], ids[i + 1]);
+      var where = into.passage && into.say ? 'into ' + into.say : 'towards ' + the(towards);
+      legs.push({ kind: 'turn', m: run, past: pastText(towards), verb: verb, turn: turn, where: where, xy: b });
+      reset();
     }
+
+    // The same turn twice in a row a few metres apart ("turn right towards the
+    // Canteen", "turn right towards the Canteen") reads as one step.
+    var merged = [];
+    legs.forEach(function (leg) {
+      var prev = merged[merged.length - 1];
+      if (prev && prev.kind === 'turn' && leg.kind === 'turn' && prev.where === leg.where && prev.turn === leg.turn && leg.m < 25) {
+        prev.again = { m: leg.m, verb: leg.verb };
+        prev.xy2 = leg.xy;
+        return;
+      }
+      merged.push(leg);
+    });
+
+    // A frame of reference for the first step: which way to face.
+    var frame = merged.length && merged[0].kind !== 'indoor' && path.length > 1 ? frameOfReference(path[0], path[1], opt.leaving) : null;
+    var framed = frame && (frame.face || frame.name);
+    if (framed && merged[0].past === ' past ' + the(framed)) merged[0].past = '';
+
+    var out = merged.map(function (leg, k) {
+      var m = roundTo5(leg.m);
+      var text;
+      if (leg.kind === 'indoor') {
+        text = 'Go in ' + (leg.from ? 'by ' + the(leg.from) + ' ' : '') + 'and take ' + leg.say + ' (' + roundTo5(leg.m) + ' m).';
+      } else if (leg.kind === 'turn' && leg.again) {
+        var m2 = roundTo5(leg.again.m);
+        text = 'Walk ' + roundTo5(leg.m) + ' m' + leg.past + ', ' + leg.verb + ' ' + leg.turn + ', then after ' + m2 + ' m ' +
+          leg.again.verb + ' ' + leg.turn + ' again ' + leg.where + '.';
+        m = roundTo5(leg.m) + m2;
+      } else if (leg.kind === 'turn') {
+        text = 'Walk ' + m + ' m' + leg.past + ', then ' + leg.verb + ' ' + leg.turn + ' ' + leg.where + '.';
+      } else if (leg.via && leg.via !== leg.to) {
+        // Ending at the ramp: say it is the step-free way in, then what it leads to.
+        text = 'Walk ' + m + ' m' + leg.past + ' to ' + the(leg.via) + ', the step-free way in to ' + the(leg.to) + '.';
+      } else {
+        text = 'Walk ' + m + ' m' + leg.past + ' to ' + the(leg.to) + '.';
+      }
+      if (leg.kind === 'turn') {
+        turns.push({ xy: leg.xy, text: cap(leg.verb) + ' ' + leg.turn + ' ' + leg.where + '.' });
+        if (leg.xy2) turns.push({ xy: leg.xy2, text: cap(leg.again.verb) + ' ' + leg.turn + ' again ' + leg.where + '.' });
+      }
+      return { text: text, m: m };
+    });
+
+    if (frame && out.length) {
+      out[0].text = (frame.face ? 'Face ' + the(frame.face) + ' and w'
+        : 'With ' + the(frame.name) + ' on your ' + frame.side + ', w') + out[0].text.slice(1);
+    }
+    out.turns = turns;
     return out;
   }
 
@@ -388,20 +550,22 @@
     svg.setAttribute('aria-hidden', 'true');
     svg.style.display = 'none';
     svg.innerHTML = '<polyline class="casing"/><polyline class="path"/><polyline class="lead"/>' +
-      '<circle class="goal-ring" r="14"/><circle class="goal" r="5"/>';
+      '<g class="start-mark"><circle r="11"/><circle class="core" r="4"/></g>' +
+      '<g class="end-mark"><circle class="goal-ring" r="16"/><circle class="goal" r="10"/><circle class="core" r="3.5"/></g>';
     o.layer.appendChild(svg);
     var casing = svg.querySelector('.casing');
     var line = svg.querySelector('.path');
     var lead = svg.querySelector('.lead');
-    var goal = svg.querySelector('.goal');
-    var goalRing = svg.querySelector('.goal-ring');
+    var startMark = svg.querySelector('.start-mark');
+    var endMark = svg.querySelector('.end-mark');
 
-    var active = null;      // { target, label, room }
+    var active = null;      // { target, label, room, listing, place, urgent }
     var current = null;     // last computed route
     var lastRun = 0;
     var pending = null;     // timer for a fix that arrived inside the throttle gap
-    var stepFree = false;   // prefer ramps, skip stairs
-    var startPick = 'gate'; // where to start from when there is no live position
+    var stepFree = false;   // only confirmed step-free links and doors
+    var startPick = DEFAULT_START;   // where to start from when there is no live position
+    var startSource = '';   // 'chat' when the assistant set From from the walker's message
     var stepsOpen = false;  // keep the step list open across refreshes
 
     function pts(list) { return list.map(function (p) { return p[0].toFixed(1) + ',' + p[1].toFixed(1); }).join(' '); }
@@ -411,51 +575,77 @@
     function say(html, mode) {
       o.bar.hidden = !html;
       o.bar.className = 'route-bar' + (mode ? ' ' + mode : '');
-      o.bar.innerHTML = html ? html + '<button type="button" class="route-clear" aria-label="Clear directions">' + GSL.icons.CLOSE + '</button>' : '';
+      o.bar.innerHTML = html ? html + '<button type="button" class="route-clear" aria-label="Close directions">' + GSL.icons.CLOSE + '</button>' : '';
     }
 
-    function hideLine() { svg.style.display = 'none'; current = null; }
+    function hideLine() {
+      svg.style.display = 'none'; current = null;
+      if (o.onRoute) o.onRoute(null);
+    }
 
     /**
      * The places a walker can say they are starting from: every building with
-     * a point on the network, listed by its name from the campus data, each
-     * mapped to its first point.
+     * a door on the network (not an indoor one), listed by its name from the
+     * campus data, each mapped to its first point.
      */
     var startChoices = [];
     Object.keys(routes.nodes).forEach(function (id) {
-      var place = routes.nodes[id].place;
-      if (!place || !places[place] || routes.nodes[id].staffOnly) return;
+      var node = routes.nodes[id], place = node.place;
+      if (!place || !places[place] || node.staffOnly || node.indoor) return;
       if (startChoices.some(function (c) { return c.place === place; })) return;
       startChoices.push({ place: place, node: id, name: places[place].name });
     });
     startChoices.sort(function (a, b) { return a.name.localeCompare(b.name); });
 
+    function startName() {
+      var node = routes.nodes[startPick];
+      return node && places[node.place] ? places[node.place].name : '';
+    }
+
     function startPicker() {
       var pickedPlace = routes.nodes[startPick].place;
-      return '<label class="r-opt">From <select class="r-from-pick" aria-label="Where you are starting from">' +
+      return '<label class="r-opt r-from">From <select class="r-from-pick" aria-label="Where you are starting from">' +
         startChoices.map(function (c) {
           return '<option value="' + esc(c.node) + '"' + (c.place === pickedPlace ? ' selected' : '') + '>' + esc(c.name) + '</option>';
-        }).join('') + '</select></label>';
+        }).join('') + '</select></label>' +
+        (startSource === 'chat' ? '<span class="r-src">from your message</span>' : '');
     }
 
     function stepFreeBox() {
       return '<label class="r-opt"><input type="checkbox" class="r-stepfree"' + (stepFree ? ' checked' : '') + '> Step-free</label>';
     }
 
-    /** The live dot if there is one, otherwise the door the walker picked. */
+    function optionsRow(live) {
+      return '<span class="r-opts">' + (live ? '<span class="r-opt">From <b>your location</b></span>' : startPicker()) +
+        stepFreeBox() + voiceBox() + '</span>';
+    }
+
+    /** The live dot if there is one, otherwise the building picked in From. */
     function startPoint() {
       var here = o.locator && o.locator.position();
       if (here) return { xy: [here.x, here.y], live: true };
       return { xy: routes.nodes[startPick].xy, live: false, id: startPick };
     }
 
+    /** Doors a walk from a picked building may leave by. */
+    function exitsOf(placeId, fallback) {
+      var list = Object.keys(routes.nodes).filter(function (n) {
+        var node = routes.nodes[n];
+        return node.place === placeId && (node.kind === 'door' || node.kind === 'gate') && !node.staffOnly && !node.indoor &&
+          (!stepFree || doorStepFree(node) === true);
+      });
+      return list.length || stepFree ? list : [fallback];
+    }
+
     /**
-     * Find the shortest route to the active target.
+     * Find the shortest route to a target.
+     * @param {object} act    the request, as made by targetFor()
+     * @param {string[]} doors  the doors that may end it
      * @param {boolean} openAll  pretend closed links are open (to tell the walker
      *   what a closure is costing them)
-     * @returns {object|null} { best, start, snapped } or null when there is no route
+     * @returns {object|null} { best, start, snapped } or { noExit: true } or null
      */
-    function solve(openAll) {
+    function solve(act, doors, openAll) {
       var graph = buildGraph(routes, stepFree, openAll);
       var start = startPoint();
       var startId = start.id;
@@ -475,7 +665,7 @@
         if (snapped) {
           startId = '@start';
         } else {
-          // On campus but too far from any path: fall back to the picked door.
+          // On campus but too far from any path: fall back to the picked building.
           start = { xy: routes.nodes[startPick].xy, live: false, id: startPick, farAway: true };
           startId = startPick;
         }
@@ -486,24 +676,20 @@
       var starts = [startId];
       if (startId !== '@start') {
         var startPlace = routes.nodes[startId].place;
-        if (startPlace) {
-          starts = Object.keys(routes.nodes).filter(function (n) {
-            var node = routes.nodes[n];
-            return node.place === startPlace && (n === startId || (node.kind === 'door' && !node.staffOnly && !(stepFree && node.step === 'stairs')));
-          });
-        }
+        if (startPlace) starts = exitsOf(startPlace, startId);
+        if (!starts.length) return { noExit: true, start: start };
       }
 
       var finder = ngraphPath.aStar(graph, { distance: function (a, b, link) { return link.data.m; } });
       var best = null;
       starts.forEach(function (from) {
-        doorsFor(routes, active.target, stepFree).forEach(function (doorId) {
-          var found = finder.find(from, doorId);
+        doors.forEach(function (doorId) {
+          var found = from === doorId ? [graph.getNode(from)] : finder.find(from, doorId);
           if (!found.length) return;
           found.reverse();                                     // ngraph returns goal-first
           var path = found.map(function (n) { return n.data.xy; });
           var m = lineLength(path) + (snapped ? snapped.offMetres : 0);
-          var cost = m + stairsCost(routes.nodes[doorId], start);
+          var cost = m + stairsCost(act, routes.nodes[doorId], start);
           if (!best || cost < best.cost) best = { m: m, cost: cost, path: path, ids: found.map(function (n) { return n.id; }), door: doorId, from: from };
         });
       });
@@ -515,9 +701,9 @@
      * Extra cost of choosing an upstairs point when looking for the nearest of
      * several: none if the walker is already in (or starting from) its building.
      */
-    function stairsCost(door, start) {
-      if (!active.target.svcKeys) return 0;
-      var point = pointVia(door, active.target.svcKeys);
+    function stairsCost(act, door, start) {
+      if (!act.target.svcKeys) return 0;
+      var point = pointVia(door, act.target.svcKeys);
       if (!point || !(point.upstairs || point.indoor)) return 0;
       var building = places[point.parent];
       var inside = start.live
@@ -534,7 +720,7 @@
         var id = list[i].id;
         var doors = Object.keys(routes.nodes).filter(function (n) {
           var node = routes.nodes[n];
-          return node.place === id && node.kind === 'door' && !node.staffOnly && !(stepFree && node.step === 'stairs');
+          return node.place === id && node.kind === 'door' && !node.staffOnly && !node.indoor && (!stepFree || doorStepFree(node) === true);
         });
         return doors.length ? doors : null;
       }
@@ -555,87 +741,195 @@
       return notes;
     }
 
+    /** The name a route ends at: the service point or building, from the data. */
+    function destinationName(act, doorId) {
+      var door = routes.nodes[doorId];
+      if (act.target.svcKeys || act.target.svc) {
+        var keys = act.target.svcKeys || [act.target.svc];
+        var point = pointVia(door, keys) || servicePoint(keys[0]);
+        if (point) return point.name;
+      }
+      return places[act.place || door.place].name;
+    }
+
+    /** A request ({ place, room } / { svc, parent, label } / { nearestOf }) as a target. */
+    function targetFor(request) {
+      if (request.nearestOf) {
+        var group = GSL.campus.services[request.nearestOf];
+        if (!group) return { error: 'That service isn’t on this map.' };
+        return {
+          target: { svcKeys: group.points.map(function (point) { return point.key; }) },
+          label: request.label || 'Nearest ' + group.name.toLowerCase(), room: '', nearest: true, service: request.nearestOf
+        };
+      }
+      var place = request.svc ? request.parent : request.place;
+      var info = places[place];
+      if (!info) return { error: 'That place isn’t on this map.' };
+      if (info.hazard) return { error: info.name + ' is a hazard, not somewhere to go. Access is restricted.', hazard: true };
+      if (info.restricted) return { error: 'Students don’t have access to ' + info.name + '.', restricted: true };
+      var comma = request.room ? request.room.indexOf(',') : -1;
+      var listing = request.room ? (comma > 0 ? request.room.slice(0, comma) : request.room) : '';
+      var room = comma > 0 ? request.room.slice(comma + 1).trim() : '';
+      return {
+        target: request.svc ? { svc: request.svc, parent: place } : { place: place, listing: listing, floor: floorOf(room) },
+        label: request.svc ? (request.label || info.name) : (listing || info.name),
+        sub: request.svc || listing ? info.name : '',
+        room: room, listing: listing, place: place
+      };
+    }
+
+    /** What to call the destination in a sentence when no route is found. */
+    function plainName(act) {
+      return act.nearest ? act.label.replace(/^nearest /i, 'the nearest ') : the(act.label);
+    }
+
+    /**
+     * Work out a route without drawing it.
+     * @returns {object} { ok:true, best, start, snapped, total, minutes, steps, ... }
+     *   or { ok:false, kind, text } with kind 'steps' | 'unknown' | 'no-exit' | 'none' | 'unmapped'
+     */
+    function routeFor(act) {
+      var found = doorsFor(routes, act.target, stepFree);
+      var name = plainName(act);
+      if (!found.doors.length) {
+        if (!stepFree) return { ok: false, kind: 'unmapped', text: 'Directions to ' + name + ' aren’t mapped yet.' };
+        return found.reason === 'steps'
+          ? { ok: false, kind: 'steps', text: 'No step-free route to ' + name + ': there are steps at the entrance. Please ask at the Main Entrance.' }
+          : { ok: false, kind: 'unknown', text: 'No confirmed step-free route to ' + name + '. Please ask at the Main Entrance.' };
+      }
+      var result = solve(act, found.doors, false);
+      if (result && result.noExit) {
+        return { ok: false, kind: 'no-exit', text: 'No confirmed step-free route from ' + the(startName()) + ' to ' + name + '. Please ask at the Main Entrance.' };
+      }
+      if (!result) {
+        return stepFree
+          ? { ok: false, kind: 'unknown', text: 'No confirmed step-free route to ' + name + '. Please ask at the Main Entrance.' }
+          : { ok: false, kind: 'none', text: 'No open path to ' + name + ' right now.' };
+      }
+      var best = result.best, start = result.start;
+      var destination = destinationName(act, best.door);
+      var arrived = best.m <= ARRIVED_M && (start.live || best.m < 3);
+      var leaving = !start.live && routes.nodes[start.id] ? routes.nodes[start.id].place : '';
+      var endDoor = routes.nodes[best.door];
+      var endVia = endDoor.step === 'ramp' && stepFree ? (endDoor.serves || []).filter(function (k) { return places[k]; })[0] : '';
+      var endName = act.listing && !act.target.svc ? act.listing + ' in ' + the(destination) : destination;
+      var steps = arrived ? [] : stepsFor(routes, best.ids, best.path, endName,
+        { leadMetres: result.snapped ? result.snapped.offMetres : 0, leaving: leaving, endVia: endVia ? places[endVia].name : '', building: destination });
+      // The total is the sum of the steps as shown, so they always agree.
+      var total = steps.length ? steps.reduce(function (sum, s) { return sum + s.m; }, 0) : Math.round(best.m);
+      return Object.assign(result, {
+        ok: true, destination: destination, arrived: arrived, steps: steps, total: total,
+        minutes: Math.max(1, Math.round(total / WALK_M_PER_MIN))
+      });
+    }
+
     /** Work out and show the route; returns a short summary for callers. */
     function compute(rerouted) {
       if (!active) return null;
       lastRun = Date.now();
+      var r = routeFor(active);
+      if (!r.ok) return fail(r);
 
-      if (!doorsFor(routes, active.target, stepFree).length) {
-        return fail('Directions to ' + esc(active.label) + ' aren&rsquo;t mapped yet.');
-      }
-      var result = solve(false);
-      if (!result) return fail('No ' + (stepFree ? 'step-free ' : 'open ') + 'path to ' + esc(active.label) + ' right now.');
-      var destination = destinationName(result.best.door);
-
-      var best = result.best, start = result.start, snapped = result.snapped;
+      var best = r.best, start = r.start, snapped = r.snapped;
       var door = routes.nodes[best.door];
-      var total = best.m;
 
       // If a closed link is costing the walker a detour, say so and why.
       var detour = '';
       var anyClosed = routes.edges.some(function (edge) { return edge[2] && edge[2].blocked; });
       if (anyClosed) {
-        var open = solve(true);
-        if (open && open.best.m < total - 5) {
+        var open = solve(active, doorsFor(routes, active.target, stepFree).doors, true);
+        if (open && open.best && open.best.m < best.m - 5) {
           var why = closuresOn(open.best.ids);
           detour = '<span class="r-draft">Avoiding ' + esc(why.length ? why.join(', ') : 'a closed path') +
-            ' (+' + Math.round(total - open.best.m) + ' m).</span>';
+            ' (+' + Math.round(best.m - open.best.m) + ' m).</span>';
         }
       }
 
-      current = { path: best.path, door: best.door, lead: snapped ? [start.xy, snapped.xy] : null };
+      current = { path: best.path, door: best.door, lead: snapped ? [start.xy, snapped.xy] : null, stepFree: stepFree };
       casing.setAttribute('points', pts(best.path));
       line.setAttribute('points', pts(best.path));
       // A short dashed lead from the dot to the path it was snapped onto.
       lead.setAttribute('points', snapped ? pts([start.xy, snapped.xy]) : '');
       var end = best.path[best.path.length - 1];
-      goal.setAttribute('cx', end[0]); goal.setAttribute('cy', end[1]);
-      goalRing.setAttribute('cx', end[0]); goalRing.setAttribute('cy', end[1]);
+      endMark.setAttribute('transform', 'translate(' + end[0].toFixed(1) + ' ' + end[1].toFixed(1) + ')');
+      var s0 = best.path[0];
+      startMark.setAttribute('transform', 'translate(' + s0[0].toFixed(1) + ' ' + s0[1].toFixed(1) + ')');
+      startMark.style.display = start.live ? 'none' : '';     // the blue dot is the start when live
+      svg.classList.toggle('urgent', !!active.urgent);
       svg.style.display = '';
+      if (o.onRoute) o.onRoute(best.path.concat(snapped ? [start.xy] : []));
 
-      // Arrived: close enough with a live fix, or already standing at the picked place.
-      var arrived = total <= ARRIVED_M && (start.live || total < 3);
-      var mins = Math.max(1, Math.round(total / WALK_M_PER_MIN));
-      var inside = active.room ? '<span class="r-in">' + esc(cap(GSL.search.placeDetail(active.room))) + '</span>' : '';
-      var via = (door.serves || []).filter(function (key) { return places[key]; })[0];
       var targetKeys = active.target.svcKeys || (active.target.svc ? [active.target.svc] : []);
       var point = targetKeys.length ? pointVia(door, targetKeys) || servicePoint(targetKeys[0]) : null;
-      var access = point && point.upstairs
-        ? '<span class="r-door">' + (stepFree ? 'Upstairs, so not step-free: take the stairs inside.' : 'Upstairs: take the stairs inside.') + '</span>'
-        : door.step === 'ramp'
-        ? '<span class="r-door">Step-free way in' + (via ? ' from ' + esc(the(places[via].name)) : '') + '</span>'
-        : stepFree ? '<span class="r-door">Step-free access here is not confirmed yet.</span>' : '';
-      var list = arrived ? [] : stepsFor(routes, best.ids, best.path, destination);
+      var upstairs = !!(point && point.upstairs) || (active.target.floor && active.target.floor !== 'ground');
+      var via = (door.serves || []).filter(function (key) { return places[key]; })[0];
+
+      // Access, in one line that is always there (so the controls below don't jump).
+      var access;
+      if (stepFree) {
+        access = '<span class="r-access ok">' + GSL.icons.CHECK + 'Step-free route' +
+          (door.step === 'ramp' && via ? ', in by ' + esc(the(places[via].name)) : door.step === 'ramp' ? ', using the ramp' : '') +
+          (upstairs && door.reaches === 'all' ? '. Every floor can be reached without stairs from here.' : '.') + '</span>';
+      } else if (upstairs && point) {
+        access = '<span class="r-access">Upstairs: take the stairs inside.</span>';
+      } else if (doorStepFree(door) === false) {
+        access = '<span class="r-access">There are steps at this entrance.</span>';
+      } else {
+        access = '<span class="r-access" aria-hidden="true">&nbsp;</span>';
+      }
+      var inside = active.listing && active.room
+        ? '<span class="r-in">' + esc(active.listing) + ': ' + esc(roomPhrase(active.room)) + '</span>' : '';
+      var list = r.steps;
       var steps = list.length
         ? '<details class="r-steps"' + (stepsOpen ? ' open' : '') + '><summary>Steps</summary><ol>' +
-          list.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ol></details>' : '';
+          list.map(function (t) { return '<li>' + esc(t.text) + '</li>'; }).join('') + '</ol></details>' : '';
 
-      var heading = active.nearest ? active.label + ': ' + destination : active.label;
-      var body = arrived
-        ? '<b>You&rsquo;re at ' + esc(the(destination)) + '.</b>' + (active.listing ? ' ' + esc(active.listing) + (inside ? ' &middot; ' : '') : ' ') + inside
-        : '<b>' + esc(heading) + '</b> <span class="r-meta">' + Math.round(total) + ' m &middot; ' + mins + ' min walk</span>' +
+      var heading = active.nearest ? active.label + ': ' + r.destination : active.label;
+      var sub = active.nearest && point ? 'in ' + places[point.parent].name : active.sub ? 'in ' + active.sub : '';
+      var body = r.arrived
+        ? '<span class="r-head"><b>You&rsquo;re at ' + esc(the(r.destination)) + '.</b></span>' + inside
+        : '<span class="r-head"><b>' + esc(heading) + '</b>' + (sub ? ' <small>' + esc(sub) + '</small>' : '') +
+          ' <span class="r-meta">' + r.total + ' m &middot; ' + r.minutes + ' min walk</span></span>' +
           access + inside + steps;
 
-      say((rerouted ? '<span class="r-flag">Re-routed</span>' : '') + body +
-        '<span class="r-opts">' + (start.live ? '' : startPicker()) + stepFreeBox() + voiceBox() + '</span>' + detour +
-        (start.farAway ? '<span class="r-draft">You&rsquo;re too far from the paths to start from here, so this starts from the door picked above.</span>' : '') +
-        (routes.status === 'draft' ? '<span class="r-draft">' + esc(routes.note) + '</span>' : ''));
+      say((rerouted ? '<span class="r-flag">Re-routed</span>' : '') + body + optionsRow(start.live) + detour +
+        '<span class="r-legend"><i class="lg-start"></i>Start <i class="lg-end"></i>Destination</span>' +
+        (start.farAway ? '<span class="r-draft">You&rsquo;re too far from the paths to start from here, so this starts from the place picked in From.</span>' : '') +
+        (routes.status === 'draft' ? '<span class="r-draft">' + esc(routes.note) + '</span>' : ''), active.urgent ? 'urgent' : '');
       // What to call it in a sentence: the listing when there is one ("the Bookshop in the Southern Student Services").
-      var spoken = active.listing ? the(active.listing) + ' in ' + the(destination) : the(destination);
+      var spoken = active.listing ? the(active.listing) + ' in ' + the(r.destination) : the(r.destination);
       guide({
-        arrived: arrived, rerouted: rerouted, live: start.live, here: start.xy, spoken: spoken,
-        metres: Math.round(total), minutes: mins, steps: list, upstairs: !!(point && point.upstairs)
+        arrived: r.arrived, rerouted: rerouted, live: start.live, here: start.xy, spoken: spoken,
+        metres: r.total, minutes: r.minutes, steps: list, upstairs: !!(point && point.upstairs)
       });
       var fromPlace = !start.live && routes.nodes[start.id] && places[routes.nodes[start.id].place];
-      return { ok: true, metres: Math.round(total), minutes: mins, destination: destination, spoken: spoken, arrived: arrived,
-        live: start.live, from: fromPlace ? fromPlace.name : '' };
+      return { ok: true, metres: r.total, minutes: r.minutes, destination: r.destination, spoken: spoken, arrived: r.arrived,
+        live: start.live, from: fromPlace ? fromPlace.name : '', stepFree: stepFree,
+        steps: list.map(function (t) { return t.text; }), stepMetres: list.map(function (t) { return t.m; }) };
     }
 
-    // ---- spoken guidance (the phone's own text-to-speech, no AI) ---------------
+    /** "left" -> "on the left of the block"; "ground floor" -> "on the ground floor". */
+    function roomPhrase(room) {
+      var d = GSL.search.placeDetail(room);
+      return /^(on the (left|right)|in the centre)$/.test(d) ? d + ' of the block' : d;
+    }
+
+    function fail(r) {
+      hideLine();
+      var stepsBtn = stepFree && r.kind !== 'unmapped'
+        ? '<span class="r-acts"><button type="button" class="r-act r-with-steps">Show the route with steps</button></span>' : '';
+      say('<span class="r-head"><b>' + esc(active.label) + '</b></span>' +
+        '<span class="r-access no">' + GSL.icons.WARN + esc(r.text) + '</span>' + stepsBtn +
+        optionsRow(!!(o.locator && o.locator.position())), 'warn');
+      return { ok: false, kind: r.kind, text: r.text, stepFree: stepFree };
+    }
+
+    // ---- spoken guidance (the device's own text-to-speech, no AI) ---------------
 
     var TURN_NEAR_M = 12;   // say a turn when the walker is this close to it
     var heard = null;       // what has been said for the current route
 
+    // Off unless the walker ticked "Speak directions" (remembered in gsl-voice-guide).
     function voiceOn() { return !!(GSL.voice && GSL.voice.canSpeak && GSL.voice.pref('guide')); }
 
     function voiceBox() {
@@ -648,19 +942,19 @@
       if (!voiceOn() || !heard) return;
       var v = GSL.voice;
       if (g.arrived) {
-        if (!heard.arrived) { heard.arrived = true; v.say('You have arrived at ' + g.spoken + '.' + (g.upstairs ? ' It is upstairs. Take the stairs inside.' : ''), { interrupt: true }); }
+        if (!heard.arrived) { heard.arrived = true; v.say('You have arrived at ' + g.spoken + '.' + (g.upstairs ? ' It is upstairs.' : ''), { interrupt: true }); }
         return;
       }
       heard.arrived = false;
+      var first = g.steps[0] ? g.steps[0].text : '';
       if (!heard.started) {
         heard.started = true;
-        v.say('Directions to ' + g.spoken + '. ' + g.metres + ' m, about ' + g.minutes + ' min. ' +
-          (g.steps[0] || '') + (g.upstairs ? ' It is upstairs. Take the stairs inside.' : ''));
+        v.say('Directions to ' + g.spoken + '. ' + g.metres + ' m, about ' + g.minutes + ' min. ' + first + (g.upstairs ? ' It is upstairs.' : ''));
         return;
       }
       if (g.rerouted) {
         heard.turns = {};
-        v.say('Re-routed. ' + g.metres + ' m to go. ' + (g.steps[0] || ''), { interrupt: true });
+        v.say('Re-routed. ' + g.metres + ' m to go. ' + first, { interrupt: true });
         return;
       }
       if (!g.live) return;
@@ -673,21 +967,13 @@
       });
     }
 
-    /** The name a route ends at: the service point or building, from the data. */
-    function destinationName(doorId) {
-      var door = routes.nodes[doorId];
-      if (active.target.svcKeys || active.target.svc) {
-        var keys = active.target.svcKeys || [active.target.svc];
-        var point = pointVia(door, keys) || servicePoint(keys[0]);
-        if (point) return point.name;
-      }
-      return places[active.place || door.place].name;
-    }
-
-    function fail(text) {
-      hideLine();
-      say(text + '<span class="r-opts">' + stepFreeBox() + '</span>', 'warn');
-      return { ok: false, text: text.replace(/<[^>]+>/g, '').replace(/&rsquo;/g, '\u2019') };
+    /** Point From at a building (by place id). Returns its name, or '' if it has no door. */
+    function setStart(placeId, source) {
+      var choice = startChoices.filter(function (c) { return c.place === placeId; })[0];
+      if (!choice) return '';
+      startPick = choice.node;
+      startSource = source || '';
+      return choice.name;
     }
 
     /**
@@ -696,44 +982,56 @@
      *   a building (optionally one listing in it), a service point (svc +
      *   the building it is in as `parent`, and its name as `label`), or the
      *   closest of a kind of service (nearestOf: a key of GSL.campus.services)
+     * @param {{from?:string, source?:string, urgent?:boolean, stepFree?:boolean}} [opt]
+     *   from: start at this place (by id) when there is no live position;
+     *   source 'chat' shows "from your message" beside From; urgent styles the
+     *   route for an emergency; stepFree switches Step-free on or off first
      */
-    function to(request) {
+    function to(request, opt) {
+      opt = opt || {};
+      var made = targetFor(request);
+      if (made.error) {
+        // Refusals are said by whoever asked (the assistant puts them in the chat).
+        return { ok: false, kind: made.hazard ? 'hazard' : made.restricted ? 'restricted' : 'missing', text: made.error };
+      }
+      if (opt.from) setStart(opt.from, opt.source);
+      if (opt.stepFree !== undefined) stepFree = !!opt.stepFree;
       heard = { started: false, arrived: false, turns: {} };
-      if (request.nearestOf) {
-        var group = GSL.campus.services[request.nearestOf];
-        if (!group) return { ok: false, text: 'That service isn\u2019t on this map.' };
-        active = {
-          target: { svcKeys: group.points.map(function (point) { return point.key; }) },
-          label: request.label || 'Nearest ' + group.name.toLowerCase(), room: '', nearest: true
-        };
-        return compute(false);
-      }
-      var place = request.svc ? request.parent : request.place;
-      var info = places[place];
-      if (!info) return { ok: false, text: 'That place isn\u2019t on this map.' };
-      if (info.restricted) {
-        active = null; hideLine();
-        say('Students don&rsquo;t have access to ' + esc(info.name) + '.', 'warn');
-        return { ok: false, text: 'Students don\u2019t have access to ' + info.name + '.' };
-      }
-      var comma = request.room ? request.room.indexOf(',') : -1;
-      var listing = request.room ? (comma > 0 ? request.room.slice(0, comma) : request.room) : '';
-      active = {
-        target: request.svc ? { svc: request.svc, parent: place } : { place: place, listing: listing },
-        label: request.svc ? (request.label || info.name) : (listing ? listing + ' (' + info.name + ')' : info.name),
-        room: comma > 0 ? request.room.slice(comma + 1).trim() : '',
-        listing: listing,
-        place: place
-      };
+      active = Object.assign(made, { urgent: !!opt.urgent });
       return compute(false);
     }
 
+    /**
+     * Distance to a request from the current start (or `opt.from`), nothing drawn.
+     * @returns {{ok:boolean, metres?:number, destination?:string, kind?:string, text?:string}}
+     */
+    function measure(request, opt) {
+      var made = targetFor(request);
+      if (made.error) return { ok: false, text: made.error };
+      var keepPick = startPick;
+      if (opt && opt.from) {
+        var choice = startChoices.filter(function (c) { return c.place === opt.from; })[0];
+        if (choice) startPick = choice.node;
+      }
+      var r = routeFor(made);
+      startPick = keepPick;
+      return r.ok ? { ok: true, metres: r.total, minutes: r.minutes, destination: r.destination } : { ok: false, kind: r.kind, text: r.text };
+    }
+
+    /**
+     * Close the directions: line, card and voice. From goes back to the Main
+     * Entrance (it was only for this route). Step-free stays as the walker set it
+     * and shows on the next card.
+     */
     function clear() {
       if (heard && voiceOn()) GSL.voice.quiet();
       heard = null;
       active = null;
+      startPick = DEFAULT_START;
+      startSource = '';
       if (pending) { clearTimeout(pending); pending = null; }
       hideLine(); say('');
+      if (o.onClear) o.onClear();
     }
 
     /**
@@ -755,15 +1053,20 @@
 
     o.bar.addEventListener('click', function (event) {
       if (event.target.closest('.route-clear')) clear();
+      else if (event.target.closest('.r-with-steps')) { stepFree = false; compute(false); }
     });
     o.bar.addEventListener('change', function (event) {
       if (event.target.classList.contains('r-stepfree')) { stepFree = event.target.checked; compute(false); }
-      else if (event.target.classList.contains('r-from-pick')) { startPick = event.target.value; compute(false); }
+      else if (event.target.classList.contains('r-from-pick')) { startPick = event.target.value; startSource = ''; compute(false); }
       else if (event.target.classList.contains('r-voice')) {
         GSL.voice.pref('guide', event.target.checked);
         if (event.target.checked) { heard = { started: false, arrived: false, turns: {} }; compute(false); }
         else GSL.voice.quiet();
       }
+      // Keep keyboard focus on the control that was just used after the card redraws.
+      var cls = event.target.className.split(' ')[0];
+      var again = cls && o.bar.querySelector('.' + cls);
+      if (again) again.focus();
     });
     // <details> toggle events don't bubble, so listen on the way down.
     o.bar.addEventListener('toggle', function (event) {
@@ -771,24 +1074,27 @@
     }, true);
 
     return {
-      to: to, clear: clear, update: update,
-      /** The route on screen: { path, door, lead } (lead: dot to path), or null. */
+      to: to, clear: clear, update: update, measure: measure,
+      /** The route on screen: { path, door, lead, stepFree } (lead: dot to path), or null. */
       current: function () { return current; },
       /** Where to start without a live position: a network point id. */
-      startFrom: function (id) { if (routes.nodes[id]) startPick = id; },
-      /** "I'm at the Canteen": start routes there. Returns the place's name, or '' if it has no point. */
-      startAtPlace: function (placeId) {
-        var choice = startChoices.filter(function (c) { return c.place === placeId; })[0];
-        if (!choice) return '';
-        startPick = choice.node;
-        if (active && !(o.locator && o.locator.position())) compute(false);
-        return choice.name;
+      startFrom: function (id) { if (routes.nodes[id]) { startPick = id; startSource = ''; } },
+      /** "I'm at the Canteen": start routes there. Returns the place's name, or '' if it has no door. */
+      startAtPlace: function (placeId, source) {
+        var name = setStart(placeId, source);
+        if (name && active && !(o.locator && o.locator.position())) compute(false);
+        return name;
       },
+      /** The name of the building From is set to, and whether a live position is used instead. */
+      start: function () { return { name: startName(), live: !!(o.locator && o.locator.position()), source: startSource }; },
       /** The destination being shown, or null. */
-      showing: function () { return active ? { label: active.label } : null; },
-      setStepFree: function (on) { stepFree = !!on; }
+      showing: function () { return active ? { label: active.label, request: active } : null; },
+      setStepFree: function (on) { stepFree = !!on; if (active) return compute(false); return null; },
+      stepFree: function () { return stepFree; },
+      /** Every place From can be set to: [{ place, name }]. */
+      startChoices: function () { return startChoices.map(function (c) { return { place: c.place, name: c.name }; }); }
     };
   }
 
-  GSL.route = { init: init, crossesBuilding: crossesBuilding };
+  GSL.route = { init: init, crossesBuilding: crossesBuilding, _floorOf: floorOf, _doorsFor: doorsFor };
 }(window.GSL));

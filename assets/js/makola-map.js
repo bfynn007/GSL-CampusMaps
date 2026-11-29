@@ -510,16 +510,25 @@
     status: document.getElementById('locStatus'),
     onFix: function () { router.update(); }
   });
-  router = GSL.route.init({ layer: layer, bar: document.getElementById('routeBar'), locator: locator });
+  router = GSL.route.init({
+    layer: layer, bar: document.getElementById('routeBar'), locator: locator,
+    // A new route: show all of it. No route: nothing to fit.
+    onRoute: function (points) { if (points) fitTo(points); },
+    // Closing the directions closes whatever was opened with them.
+    onClear: function () { clear(); resetView(); }
+  });
 
   // ---- campus assistant (answers only from the campus data) -------------------
 
-  GSL.chat.init({
+  var chat = GSL.chat.init({
     finder: finder, router: router, locator: locator,
     launcher: document.getElementById('chatLaunch'),
     panel: document.getElementById('chatPanel'),
     show: function (row) { pick(row.id, row.kind === 'room' ? row.label : '', row.svc || null); }
   });
+
+  // Handles for the browser tests (tests/) and for checking routes in the console.
+  GSL.app = { router: router, finder: finder, chat: chat, locator: locator, view: { zoomTo: zoomTo, fitTo: fitTo, reset: resetView, state: function () { return view; } } };
 
   map.pauseWhenOffscreen(canvas);
   renderList();

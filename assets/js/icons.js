@@ -50,6 +50,12 @@ window.GSL.icons = {
       '<rect x="4" y="10.5" width="16" height="10.5" rx="2"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5"/>' +
     '</svg>',
 
+  /* Tick, for a confirmed step-free route. */
+  CHECK:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '<path d="M4.5 12.5l5 5 10-11"/>' +
+    '</svg>',
+
   /* Warning triangle, for hazards such as a building site. */
   WARN:
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
