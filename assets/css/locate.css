@@ -95,6 +95,7 @@ body.info-open .route-bar{display:none}
 .route-bar .r-access{flex-basis:100%; display:flex; align-items:flex-start; gap:6px; min-height:1.4em; color:var(--ink)}
 .route-bar .r-access svg{width:16px; height:16px; flex:none; margin-top:2px}
 .route-bar .r-access.ok{color:#14532d; font-weight:600}
+.route-bar .r-access.note{color:var(--ink)}      /* "There are steps at this entrance." and the like: a line in the card */
 .route-bar .r-access.no{color:#7a2e00; font-weight:600}
 .route-bar .r-acts{flex-basis:100%; margin-top:4px}
 .route-bar .r-act{font:inherit; font-size:.88rem; min-height:36px; padding:6px 14px; border-radius:99px; border:1px solid var(--green); background:#fff; color:var(--green-700); font-weight:600; cursor:pointer}

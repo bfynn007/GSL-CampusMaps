@@ -977,7 +977,8 @@
      * the floor of what they're going to. Both the directions card and the
      * assistant's lists use this, so the two can never disagree.
      * @returns {{text:string, kind:string, upstairs:boolean, point:object|null}}
-     *   kind 'ok' (confirmed step-free), 'info', or '' (nothing to say)
+     *   kind 'ok' (confirmed step-free), 'note', or '' (nothing to say). (Not 'info':
+     *   that is the place card's class, and it made this line a floating card.)
      */
     function accessNote(act, door) {
       var keys = act.target.svcKeys || (act.target.svc ? [act.target.svc] : []);
@@ -991,15 +992,15 @@
         text = 'Step-free route' + (door.step === 'ramp' && via ? ', in by ' + viaName : door.step === 'ramp' ? ', using the ramp' : '') +
           (upstairs && door.reaches === 'all' ? '. The upper floors are reached without stairs from there.' : '.');
       } else if (upstairs && point) {
-        kind = 'info';
+        kind = 'note';
         text = door.reaches === 'all' && via
           ? 'Upstairs: by the stairs inside, or without stairs from ' + viaName + '.'
           : 'Upstairs: take the stairs inside.';
       } else if (doorStepFree(door) === false) {
-        kind = 'info';
+        kind = 'note';
         text = 'There are steps at this entrance.';
       } else if (point && point.indoor && places[point.parent]) {
-        kind = 'info';
+        kind = 'note';
         text = 'Ground floor, inside ' + the(places[point.parent].name) + '.';
       }
       return { text: text, kind: kind, upstairs: upstairs, point: point };
