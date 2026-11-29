@@ -15,29 +15,19 @@
 @keyframes you-pulse{from{transform:scale(.6); opacity:1} to{transform:scale(1.5); opacity:0}}
 @media (prefers-reduced-motion:reduce){.you-dot::after{animation:none; opacity:.5}}
 
-/* Location status and the directions card. On phones they sit in the page
-   right below the map, so they never cover the route; on wider screens they
-   are a fixed card in the bottom-left corner. */
+/* Location status and the directions card live in the side area (makola-map:
+   below the map on phones and tablets, beside it on wide screens), so they
+   never cover the route. */
 .notes{display:flex; flex-direction:column; gap:8px; margin-top:12px}
-@media (min-width:721px){
-  .notes{
-    position:fixed; left:16px; bottom:16px; z-index:75; margin:0;
-    width:min(420px, calc(100vw - 32px)); pointer-events:none;
-  }
-  .notes > *{pointer-events:auto}
-  .route-bar{max-height:40vh; overflow:auto}
-}
-@media (min-width:721px) and (max-width:1179px){ .notes{width:min(400px, 52vw)} }
 .route-bar:focus{outline:none}
 .route-bar:focus-visible{outline:3px solid var(--green); outline-offset:2px}
 
 /* One sheet at a time: a place card hides the directions card (the line stays);
    where the open assistant overlays the page, it hides both. */
 body.info-open .route-bar{display:none}
-@media (max-width:1179px){
-  body.chat-open .notes{display:none}
-  body.info-open .chat-launch,body.info-open .chat-panel{display:none}
-}
+/* Where the open assistant floats over the page (below 1180 px), it replaces the directions card. */
+@media (max-width:1179px){ body.chat-open .notes{display:none} }
+@media (max-width:720px){ body.info-open .chat-launch,body.info-open .chat-panel{display:none} }
 
 .loc-status,.route-bar{
   margin:0; padding:9px 12px; border-radius:9px;

@@ -195,7 +195,20 @@
    * and "Whole map" goes back. The visible area never leaves the campus crop.
    */
   var layer = canvas.querySelector('.layer');
-  var view = { s: 1, tx: 0, ty: 0 };
+  var mapTools = document.getElementById('mapTools');
+  var view = { s: 1, tx: 0, ty: 0, fit: false };
+
+  /**
+   * Sizes that follow the screen: the header's height (the sticky controls and
+   * side panel sit below it) and the pin names, which grow with the map's width
+   * so they stay readable on a big map (11.5 px on phones, up to 14.5 px).
+   */
+  function measureLayout() {
+    document.documentElement.style.setProperty('--header-h', document.querySelector('header').offsetHeight + 'px');
+    canvas.style.setProperty('--pin-font', Math.max(11.5, Math.min(14.5, canvas.clientWidth / 66)).toFixed(1) + 'px');
+  }
+  measureLayout();
+  window.addEventListener('resize', measureLayout);
   var wholeBtn = document.createElement('button');
   wholeBtn.type = 'button';
   wholeBtn.className = 'whole-map';
@@ -210,15 +223,20 @@
     var bl = layer.offsetLeft, bt = layer.offsetTop;
     var cw = canvas.clientWidth, ch = canvas.clientHeight;
     var s = view.s;
-    if (s <= 1.001) { view.s = s = 1; view.tx = view.ty = 0; }
-    // Keep the visible box inside the area the unzoomed map shows.
-    view.tx = Math.min((s - 1) * bl, Math.max((1 - s) * (cw - bl), view.tx));
-    view.ty = Math.min((s - 1) * bt, Math.max((1 - s) * (ch - bt), view.ty));
+    if (!view.fit && s <= 1.001) { view.s = s = 1; view.tx = view.ty = 0; }
+    // Normally the visible box stays inside the area the unzoomed map shows. A
+    // route fit is centred exactly as asked (it may zoom out a little, or show
+    // a strip past the campus edge), so both ends are always in view.
+    if (!view.fit) {
+      view.tx = Math.min((s - 1) * bl, Math.max((1 - s) * (cw - bl), view.tx));
+      view.ty = Math.min((s - 1) * bt, Math.max((1 - s) * (ch - bt), view.ty));
+    }
     layer.classList.toggle('glide', !!animate);
-    layer.style.transform = s === 1 ? '' : 'translate(' + view.tx.toFixed(1) + 'px,' + view.ty.toFixed(1) + 'px) scale(' + s.toFixed(3) + ')';
+    var plain = s === 1 && !view.tx && !view.ty;
+    layer.style.transform = plain ? '' : 'translate(' + view.tx.toFixed(1) + 'px,' + view.ty.toFixed(1) + 'px) scale(' + s.toFixed(3) + ')';
     layer.style.setProperty('--z', s.toFixed(3));
     canvas.classList.toggle('zoomed', s > 1);
-    wholeBtn.classList.toggle('zoomed', s > 1);
+    wholeBtn.classList.toggle('zoomed', s !== 1);
   }
 
   /**
@@ -227,6 +245,7 @@
    *   map pixels); the whole map when left out
    */
   function zoomTo(xy, scale, box) {
+    if (!box) view.fit = false;          // a place picked from the list: the normal view
     box = box || { x: 0, y: 0, w: canvas.clientWidth, h: canvas.clientHeight };
     view.s = scale || zoomScale();
     view.tx = box.x + box.w / 2 - layer.offsetLeft - view.s * xy[0] / PLAN.width * layer.offsetWidth;
@@ -242,17 +261,29 @@
   function freeBox() {
     var c = canvas.getBoundingClientRect();
     var headerBottom = document.querySelector('header').getBoundingClientRect().bottom;
-    var b = { l: c.left, t: Math.max(c.top, headerBottom), r: c.right, b: Math.min(c.bottom, window.innerHeight) };
+    var toolsBottom = mapTools.getBoundingClientRect().bottom;      // sticky on wider screens
+    var b = { l: c.left, t: Math.max(c.top, headerBottom, toolsBottom), r: c.right, b: Math.min(c.bottom, window.innerHeight - 6) };
     if (b.b - b.t < 160) b = { l: c.left, t: c.top, r: c.right, b: c.bottom };    // map mostly off screen: use all of it
-    var notes = routeBar.parentNode;
-    if (!routeBar.hidden && getComputedStyle(notes).position === 'fixed') {
-      var n = notes.getBoundingClientRect();
-      var above = { l: b.l, t: b.t, r: b.r, b: Math.min(b.b, n.top - 8) };
-      var beside = { l: Math.max(b.l, n.right + 8), t: b.t, r: b.r, b: b.b };
-      var area = function (x) { return Math.max(0, x.r - x.l) * Math.max(0, x.b - x.t); };
-      b = area(above) >= area(beside) ? above : beside;
-    }
     return { x: b.l - c.left, y: b.t - c.top, w: Math.max(80, b.r - b.l), h: Math.max(80, b.b - b.t) };
+  }
+
+  /**
+   * Wider screens: the map can be taller than the window. Before fitting a
+   * route, scroll the page so the route's stretch of the map is centred in the
+   * part of the window below the header and the sticky controls (nothing to do
+   * if the whole map is already on screen).
+   * @param {number} y0 @param {number} y1  the route's top and bottom, in plan units
+   */
+  function bringMapIntoView(y0, y1) {
+    if (window.matchMedia(map.SHEET_BREAKPOINT).matches) return;
+    var c = canvas.getBoundingClientRect();
+    var bandTop = document.querySelector('header').getBoundingClientRect().bottom + mapTools.offsetHeight;
+    var bandH = window.innerHeight - bandTop - 6;
+    if (c.top >= bandTop - 1 && c.bottom <= window.innerHeight) return;
+    var k = layer.offsetHeight / PLAN.height;
+    var mid = layer.offsetTop + (y0 + y1) / 2 * k;                 // route's middle, from the map's top, unzoomed
+    var canvasTop = Math.min(bandTop, Math.max(bandTop + bandH - canvas.clientHeight, bandTop + bandH / 2 - mid));
+    window.scrollTo(0, Math.max(0, window.scrollY + c.top - canvasTop));
   }
 
   /** Zoom so every plan point in the list is in view (used for routes). */
@@ -267,12 +298,17 @@
     if (x1 - x0 < MIN) { x0 -= (MIN - (x1 - x0)) / 2; x1 = x0 + MIN; }
     if (y1 - y0 < MIN) { y0 -= (MIN - (y1 - y0)) / 2; y1 = y0 + MIN; }
     var w = (x1 - x0) * layer.offsetWidth / PLAN.width, h = (y1 - y0) * layer.offsetHeight / PLAN.height;
+    bringMapIntoView(y0, y1);
     var box = freeBox(), pad = 30;
-    var s = Math.max(1, Math.min(zoomScale(), box.w / (w + pad * 2), box.h / (h + pad * 2)));
+    // On wider screens a long route on a short window may zoom out a little, so
+    // both ends are in view; phones keep the whole map as the farthest view.
+    var least = window.matchMedia(map.SHEET_BREAKPOINT).matches ? 1 : 0.7;
+    var s = Math.max(least, Math.min(zoomScale(), box.w / (w + pad * 2), box.h / (h + pad * 2)));
+    view.fit = true;
     zoomTo([(x0 + x1) / 2, (y0 + y1) / 2], s, box);
   }
 
-  function resetView() { view.s = 1; applyView(true); }
+  function resetView() { view.s = 1; view.fit = false; applyView(true); }
 
   wholeBtn.addEventListener('click', function (event) { event.stopPropagation(); resetView(); });
   window.addEventListener('resize', function () { applyView(false); });
@@ -295,7 +331,7 @@
     if (!drag || event.pointerId !== drag.id) return;
     var dx = event.clientX - drag.x, dy = event.clientY - drag.y;
     if (!dragged && Math.hypot(dx, dy) < 6) return;
-    if (!dragged) { dragged = true; try { canvas.setPointerCapture(drag.id); } catch (e) { /* already released */ } }
+    if (!dragged) { dragged = true; view.fit = false; try { canvas.setPointerCapture(drag.id); } catch (e) { /* already released */ } }
     view.tx = drag.tx + dx; view.ty = drag.ty + dy;
     applyView(false);
   });
@@ -340,7 +376,11 @@
       list.forEach(function (p) { p.classList.remove('chip-below', 'chip-hidden'); });
       canvas.classList.add('measuring');      // pins hold still while their names are measured
       list.sort(function (a, b) { return b.classList.contains('on') - a.classList.contains('on'); });
-      var kept = [];
+      // Every visible arrow is taken space too: a name must not cover another pin.
+      var kept = list.map(function (p) {
+        var a = p.querySelector('.arrow').getBoundingClientRect();
+        return a.width ? { l: a.left, r: a.right, t: a.top, b: a.bottom, p: p } : null;
+      }).filter(Boolean);
       function box(p) {
         var c = p.querySelector('.chip');
         if (!c) return null;
@@ -348,14 +388,14 @@
         // Measured at rest (no bob), with a small gap.
         return r.width && r.height ? { l: r.left - 2, r: r.right + 2, t: r.top - 2, b: r.bottom + 2 } : null;
       }
-      function hits(r) { return kept.some(function (k) { return r.l < k.r && r.r > k.l && r.t < k.b && r.b > k.t; }); }
+      function hits(r, p) { return kept.some(function (k) { return k.p !== p && r.l < k.r && r.r > k.l && r.t < k.b && r.b > k.t; }); }
       list.forEach(function (p) {
         var r = box(p);
         if (!r) return;
-        if (!hits(r)) { kept.push(r); return; }
+        if (!hits(r, p)) { kept.push(r); return; }
         p.classList.add('chip-below');
         r = box(p);
-        if (r && !hits(r)) { kept.push(r); return; }
+        if (r && !hits(r, p)) { kept.push(r); return; }
         p.classList.remove('chip-below');
         p.classList.add('chip-hidden');
       });
@@ -382,9 +422,12 @@
   function showInfo(first) {
     info.hidden = false;
     document.body.classList.add('info-open');
-    if (chat && !wide()) chat.minimize();
+    var phone = window.matchMedia(map.SHEET_BREAKPOINT).matches;
+    if (chat && phone) chat.minimize();
     if (infoRelease) infoRelease(null);
     infoRelease = map.trapFocus(info, first || info.querySelector('.close'));
+    // Tablets: the card is below the map; bring it into view.
+    if (!phone && !wide()) info.scrollIntoView({ block: 'nearest' });
   }
 
   function hideInfo(focusTo) {

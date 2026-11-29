@@ -88,16 +88,10 @@
 @keyframes chat-listen{0%,100%{box-shadow:0 0 0 0 rgba(179,38,30,.45)} 50%{box-shadow:0 0 0 7px rgba(179,38,30,0)}}
 @media (prefers-reduced-motion:reduce){.chat-form .chat-mic.on{animation:none}}
 
-/* Mid widths: the small bar sits right of the directions card, never over it. */
-@media (min-width:721px) and (max-width:1179px){
-  .chat-panel.min{width:min(380px, calc(48vw - 52px))}
-}
-
-/* Wide screens: the open assistant docks on the right and the page makes room,
-   so it never covers the map. */
+/* Wide screens: the assistant is part of the side panel, so it never covers the map. */
 @media (min-width:1180px){
-  body.chat-open{padding-right:416px}
-  .chat-panel:not(.min){top:76px; bottom:18px; height:auto}
+  .side .chat-panel{position:static; width:auto; height:min(560px, calc(100vh - var(--header-h, 72px) - 48px)); box-shadow:var(--shadow-md)}
+  .side .chat-panel.min{height:auto}
 }
 
 /* Phones: a bottom sheet that leaves the top of the map visible, or a bar. */

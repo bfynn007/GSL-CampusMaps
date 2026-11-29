@@ -14,7 +14,7 @@
  */
 'use strict';
 
-var VERSION = 'gsl-map-v27';
+var VERSION = 'gsl-map-v28';
 
 var PRECACHE = [
   './makola-campus-map.html',

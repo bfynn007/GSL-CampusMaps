@@ -21,19 +21,56 @@
 .layer.glide{transition:transform .38s var(--ease)}
 .layer .pin{transform-origin:50% 100%; transform:translate(-50%,-100%) scale(calc(1 / var(--z, 1)))}
 .canvas.zoomed{touch-action:none; cursor:grab}
-/* ---------- the map fits the screen on wider displays ----------
-   The whole campus is visible without scrolling, and the Ask button in the
-   bottom-right corner sits beside the map rather than on it. */
-@media(min-width:721px){
-  .stage{max-width:calc((100vh - 290px) * 855 / 990 + 24px); min-width:min(100%, 420px); margin:0 auto}
-}
-/* Wide screens: the Ask button is well clear of the map, so the map can be taller. */
+/* ---------- page layout ----------
+   The map takes the full width it is given (the page scrolls; it is not
+   squeezed to fit one screen height).
+   - phones: full width, details as bottom sheets
+   - 721-1179 px: one column up to 960 px; details, directions and lists below the map
+   - 1180 px and wider: the map in a large left column (up to about 1000 px), and
+     a sticky side panel (340-420 px) for details, directions, lists and the assistant */
+.campus-makola{--wrap:900px}
+@media(min-width:721px){ .campus-makola{--wrap:960px} }
 @media(min-width:1180px){
-  .stage{max-width:calc((100vh - 215px) * 855 / 990 + 24px)}
+  .campus-makola{--wrap:1480px}
+  .map-layout{display:grid; grid-template-columns:minmax(0, 1fr) clamp(340px, 28vw, 420px); gap:0 22px; align-items:start}
+  .map-layout > .hint{grid-column:1 / -1}
 }
 
-/* ---------- the row of map controls above the plan ---------- */
-.map-tools{display:flex; align-items:center; justify-content:space-between; gap:8px; margin:0 0 10px}
+/* The side area. Empty, it shows a short hint instead of a blank space. */
+.side{display:flex; flex-direction:column; gap:10px; margin-top:12px}
+.side-hint{display:none}
+@media(min-width:721px){
+  .side-hint{
+    display:block; margin:0; padding:14px 16px; border:1px dashed #c9c2b4; border-radius:12px;
+    background:var(--surface); color:var(--muted); font-size:14px;
+  }
+  body.info-open .side-hint,body.route-open .side-hint,body.chat-open .side-hint,body.chat-bar .side-hint{display:none}
+  /* The place card, Clinic and Washrooms sheets: a card in the side area, never over the map. */
+  .side .info{
+    position:static; width:auto; max-height:none; overflow:visible;
+    box-shadow:var(--shadow-md); animation:side-in .25s var(--ease) both;
+  }
+  .side .notes{margin:0}
+  .side .route-bar{max-height:none}
+}
+@keyframes side-in{from{opacity:0; transform:translateY(6px)} to{opacity:1; transform:none}}
+@media(min-width:1180px){
+  .side{
+    position:sticky; top:calc(var(--header-h, 72px) + 12px); margin-top:0;
+    max-height:calc(100vh - var(--header-h, 72px) - 24px); overflow:auto; overscroll-behavior:contain; padding:0 2px 4px;
+  }
+}
+@media(prefers-reduced-motion:reduce){ .side .info{animation:none} }
+
+/* ---------- the row of map controls above the plan ----------
+   Whole map on the left; Clinic, Washrooms and (on wider screens) Ask on the
+   right. On wider screens the row sticks under the header while the map scrolls. */
+.map-tools{display:flex; align-items:center; gap:8px; margin:0 0 10px}
+.map-tools .svc-bar{margin-left:auto}
+@media(min-width:721px){
+  .map-tools{position:sticky; top:var(--header-h, 72px); z-index:40; margin:-11px -11px 10px; padding:11px; background:var(--surface); border-radius:16px 16px 0 0}
+  .map-tools .chat-launch{position:static; min-height:44px; padding:8px 16px; box-shadow:var(--shadow-md)}
+}
 .whole-map{
   position:relative; z-index:20;
   display:inline-flex; align-items:center; gap:7px; min-height:44px; min-width:44px; padding:8px 14px;
@@ -67,8 +104,9 @@
    Narrow, because fifteen pointers sit close together here. No plate behind
    the name — the roofs underneath stay visible; the halo set in map.css is
    what keeps 11.5px text legible over a busy aerial photograph. */
+/* Name size follows the map's width (--pin-font, set in makola-map.js). */
 .chip{
-  max-width:96px; padding:3px 8px;
+  max-width:calc(var(--pin-font, 11.5px) * 8.4); padding:3px 8px; font-size:var(--pin-font, 11.5px);
 }
 
 /* ---------- selection ring on the ground ---------- */
