@@ -38,7 +38,7 @@ Only the Makola page loads any of this; the other campus pages are unchanged.
 **Edit the paths** (they were drawn from the plan and still need walking on site):
 1. Serve the repo locally, for example `python -m http.server 8000`, then open `http://localhost:8000/tools/routes-admin.html`.
 2. Drag points, link them, and mark links as *closed* (with a note students will see) or *stairs*. Mark doors that are *staff only*. Set each door's **Step-free entrance** (confirmed / steps / unknown) and, where needed, a link's **Step-free** value; links without one follow `edgeStepFree` at the top of the file (true: the school confirmed all outdoor paving is level). Only enter what has been confirmed: unknown stays unknown and the map says so.
-3. Keep every link on open ground: a link that cuts a building outline draws a line through it. A door that only leads to certain rooms gets `rooms: ['Finance Unit']`; upstairs service points get `upstairs: true` in `makola.js`, and ground-floor ones inside a teaching block get `indoor: true`. A real walkway through a building (the one with stairs between the library's second and third sections) is a link tagged `{ passage: true, stairs: true, say: '…' }`: the building check allows it and the steps name it. The strip down the library's east side is not walkable, so it has no link.
+3. Keep every link on open ground: a link that cuts a building outline draws a line through it. `GSL.route.edgeCrossings()` (in the browser console, or `node routing.e2e.mjs`) lists any that do; the ramp (`structure: true` in `makola.js`) counts as a building for this. A link the school says is not for walking stays in the file tagged `{ avoid: true, why: '…' }` (routes never use it; the back of the Management Car Park is one). A link drawn where the plan is too tight to be sure is tagged `{ needsSiteCheck: true, site: '…' }` (the rear path past the top of the ramp is one). A door that only leads to certain rooms gets `rooms: ['Finance Unit']`; upstairs service points get `upstairs: true` in `makola.js`, and ground-floor ones inside a teaching block get `indoor: true`. A real walkway through a building (the one with stairs between the library's second and third sections) is a link tagged `{ passage: true, stairs: true, say: '…' }`: the building check allows it and the steps name it. The strip down the library's east side is not walkable, so it has no link.
 4. Copy the export over `assets/data/makola-routes.js`. Once the paths have been walked, change `status: 'draft'` to `'checked'` to remove the "still being checked" line.
 
 **GPS offset**: stand at the Justice Fountain or the main gate with a phone and note the reading. If the dot is consistently off by a few metres, put the shift in `offsetMetres` in `makola.geo.js`.
@@ -76,7 +76,8 @@ something is on as you walk in has not been checked on site.
 ```
 cd tests
 npm install            # Playwright 1.58.2, matching the Chromium already installed
-npm test               # makola.e2e.mjs then round2.e2e.mjs; needs the site on http://127.0.0.1:8088 (BASE=... to change)
+npm test               # makola.e2e.mjs, round2.e2e.mjs, routing.e2e.mjs; needs the site on http://127.0.0.1:8088 (BASE=... to change)
+node routeshots.mjs after  # Services Block -> Main Washroom and Main Entrance -> Clinic at 390 and 1280 px
 npm run screens -- after   # 390 and 1280 px screenshots (chat, route card, Washrooms sheet, Whole map) into tests/output/
 node audit.mjs         # every start x every destination: totals, building crossings, sample steps
 ```
