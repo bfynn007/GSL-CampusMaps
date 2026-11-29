@@ -74,7 +74,7 @@ body.info-open .route-bar{display:none}
 .route-bar > span{font-size:.88rem; color:var(--muted)}
 .route-bar .r-meta{color:var(--ink); font-weight:600}
 .route-bar .r-door,.route-bar .r-in,.route-bar .r-from,.route-bar .r-draft{flex-basis:100%}
-.route-bar .r-draft{font-size:.78rem; opacity:.85}
+.route-bar .r-draft{font-size:.8rem}
 .route-bar .r-head{flex-basis:100%; color:var(--ink); font-size:.95rem}
 .route-bar .r-head small{color:var(--muted); font-size:.82rem}
 .route-bar .r-access{flex-basis:100%; display:flex; align-items:flex-start; gap:6px; min-height:1.4em; color:var(--ink)}

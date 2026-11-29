@@ -164,10 +164,12 @@
          never on top of the route it describes. -->
     <div class="notes">
       <p class="loc-status" id="locStatus" role="status" aria-live="polite" hidden></p>
-      <section class="route-bar" id="routeBar" aria-label="Directions" aria-live="polite" hidden></section>
+      <section class="route-bar" id="routeBar" aria-label="Directions" hidden></section>
     </div>
   </main>
 </div>
+
+<p class="sr-only" id="routeLive" aria-live="polite"></p>
 
 <button class="chat-launch" id="chatLaunch" type="button" aria-expanded="false" aria-controls="chatPanel" aria-label="Ask about the campus">
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

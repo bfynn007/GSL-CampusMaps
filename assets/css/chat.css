@@ -55,6 +55,8 @@
 .chat-msg.bot.urgent{background:#8f1d17; border-color:#8f1d17; color:#fff; font-size:1rem}
 .chat-msg.bot.urgent b{font-size:1.08rem}
 .chat-msg.bot.urgent .chat-act{background:#fff; color:#8f1d17; border-color:#fff}
+.chat-msg.bot.urgent :focus-visible{outline-color:#fff}
+.chat-act.go:focus-visible,.chat-form button:focus-visible{outline-color:var(--gold-700)}
 .chat-msg ul,.chat-msg ol{margin:6px 0 0; padding-left:18px}
 .chat-msg p{margin:6px 0 0}
 .chat-list{list-style:none; padding-left:0 !important}

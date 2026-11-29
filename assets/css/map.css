@@ -74,7 +74,7 @@ header{
 /* Pins on / off: the word says which, and a slash crosses the icon when off. */
 .pins-btn .state{
   padding:1px 6px; border-radius:99px; font-size:11px; font-weight:700; letter-spacing:.02em;
-  background:rgba(255,253,247,.22); color:inherit;
+  background:var(--green-700); color:#fffdf7;
 }
 .pins-btn[aria-pressed="false"] .state{background:var(--paper); color:var(--ink); border:1px solid var(--line)}
 .pins-btn .slash{display:none}
@@ -92,7 +92,7 @@ header{
   padding:1px 7px; border-radius:99px; font-size:11px; font-weight:650;
   background:var(--green-100); color:var(--green-700); font-variant-numeric:tabular-nums;
 }
-.browse-btn[aria-expanded="true"] .badge{background:rgba(255,253,247,.2); color:#fffdf7}
+.browse-btn[aria-expanded="true"] .badge{background:var(--green-700); color:#fffdf7}
 
 /* ---------- locations dropdown ---------- */
 .browse{position:relative; flex:none}

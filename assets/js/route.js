@@ -578,6 +578,16 @@
       o.bar.innerHTML = html ? html + '<button type="button" class="route-clear" aria-label="Close directions">' + GSL.icons.CLOSE + '</button>' : '';
     }
 
+    // A short spoken summary when the route changes, instead of re-reading the
+    // whole card on every position update.
+    var live = document.getElementById('routeLive');
+    var lastSaid = '';
+    function announce(text) {
+      if (!live || text === lastSaid) return;
+      lastSaid = text;
+      live.textContent = text;
+    }
+
     function hideLine() {
       svg.style.display = 'none'; current = null;
       if (o.onRoute) o.onRoute(null);
@@ -898,6 +908,9 @@
         (routes.status === 'draft' ? '<span class="r-draft">' + esc(routes.note) + '</span>' : ''), active.urgent ? 'urgent' : '');
       // What to call it in a sentence: the listing when there is one ("the Bookshop in the Southern Student Services").
       var spoken = active.listing ? the(active.listing) + ' in ' + the(r.destination) : the(r.destination);
+      announce(r.arrived ? 'You are at ' + spoken + '.'
+        : (stepFree ? 'Step-free route' : 'Directions') + ' to ' + spoken + ': ' + r.total + ' metres, about ' + r.minutes + ' minute walk.' +
+          (rerouted ? ' Re-routed.' : ''));
       guide({
         arrived: r.arrived, rerouted: rerouted, live: start.live, here: start.xy, spoken: spoken,
         metres: r.total, minutes: r.minutes, steps: list, upstairs: !!(point && point.upstairs)
@@ -916,6 +929,7 @@
 
     function fail(r) {
       hideLine();
+      announce(r.text);
       var stepsBtn = stepFree && r.kind !== 'unmapped'
         ? '<span class="r-acts"><button type="button" class="r-act r-with-steps">Show the route with steps</button></span>' : '';
       say('<span class="r-head"><b>' + esc(active.label) + '</b></span>' +
@@ -1031,6 +1045,7 @@
       startSource = '';
       if (pending) { clearTimeout(pending); pending = null; }
       hideLine(); say('');
+      announce('Directions closed.');
       if (o.onClear) o.onClear();
     }
 
