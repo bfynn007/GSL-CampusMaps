@@ -28,9 +28,10 @@ const res = await p.evaluate(() => {
         if (r.stepMetres.length && sum !== r.metres) out.mismatch.push([s.name, d.name, sum, r.metres]);
         const cur = R.current();
         if (sf && !cur.stepFree) out.sfDrawnNotSF.push([s.name, d.name]);
-        for (let i = 1; i < cur.path.length; i++) {
-          const x = GSL.route.crossesBuilding(cur.path[i - 1], cur.path[i]);
-          if (x) { out.crossing.push([s.name, d.name, x]); break; }
+        // Network links only (the lead from a live dot isn't one): the same rules as GSL.route.edgeCrossings.
+        for (let i = 1; i < cur.ids.length; i++) {
+          const x = GSL.route.edgeCrosses(cur.ids[i - 1], cur.ids[i]);
+          if (x) { out.crossing.push([s.name, d.name, cur.ids[i - 1] + '>' + cur.ids[i], x]); break; }
         }
         for (let i = 1; i < r.steps.length; i++) if (r.steps[i] === r.steps[i - 1]) out.dupSteps.push([s.name, d.name, r.steps[i]]);
         if (['Main Entrance', 'The Dome', 'Library & Academic Block'].includes(s.name) && ['Canteen', 'Campus Clinic', 'Registry', 'Main Library', 'Nearest washroom', 'Southern Student Services', 'Part Two Classroom'].includes(d.name))

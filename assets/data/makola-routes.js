@@ -33,6 +33,8 @@
  *   indoor   a link inside buildings (the first-floor walkway); never snapped to
  *   avoid    a link the school says is not for walking; kept in the data (with
  *            `why`) so it stays documented, but routes never use it
+ *   needsSiteCheck  drawn from the plan where the plan is too tight to be sure
+ *            (`site` says why); routes use it, but someone should walk it
  *   passage  a walkway through a building (its line may cross the outline)
  *   say      how the steps name a passage ("turn left into <say>")
  *
@@ -63,7 +65,10 @@ window.GSL.campus.routes = {
     // ---- library block, its ramp and the rear path
     'lib-ramp':      { name: 'Library ramp entrance', xy: [835, 432], kind: 'door', place: 'library-block', serves: ['wc-west', 'disability-path'], step: 'ramp', stepFree: true, reaches: 'all' },
     'ramp-s':        { name: 'Library forecourt', xy: [835, 462], kind: 'junction' },
-    'rear-w':        { name: 'Rear path', xy: [800, 380], kind: 'junction' },
+    // Moved 4.5 units north (from y 380) so the rear path clears the top of the ramp structure.
+    'rear-w':        { name: 'Rear path', xy: [800, 375.5], kind: 'junction' },
+    // Just past the ramp's top-right corner, below the Canteen's bottom-left corner.
+    'rear-ramp-e':   { name: 'Rear path, past the top of the ramp', xy: [857, 375.5], kind: 'junction' },
     'canteen-door':  { name: 'Canteen', xy: [880, 380], kind: 'door', place: 'canteen', stepFree: true },
     // Canteen access (school, 2026-11-29): the door facing the Library & Academic Block has
     // only a small raise a wheelchair manages; the west door has small stairs. Clinic door level.
@@ -145,7 +150,11 @@ window.GSL.campus.routes = {
     ['mcp-s', 'planter-n'], ['walk-n', 'planter-n', { avoid: true, why: 'behind the Management Car Park: not for walking (school, 2026-11-29)' }], ['planter-n', 'mgmt'], ['planter-n', 'mcp'], ['planter-n', 'y2'],
     ['y2', 'exit'], ['exit', 'ramp-s'], ['ramp-s', 'lib-ramp'], ['exit', 'rear-w'],
     ['ramp-s', 'plaza-w'],
-    ['rear-w', 'canteen-door'], ['canteen-door', 'clinic-door'], ['clinic-door', 'gap-n'], ['gap-n', 'wcmain-door'],
+    // The old straight link rear-w > canteen-door cut across the top of the ramp structure (59% of its
+    // length). The way round squeezes between the Canteen's corner (851,373) and the ramp's (854,378):
+    // a gap of about 5 plan units, too tight to be sure from the plan, so it needs walking on site.
+    ['rear-w', 'rear-ramp-e', { needsSiteCheck: true, site: 'passes about 2.5 units from both the Canteen corner and the ramp: confirm where people walk' }],
+    ['rear-ramp-e', 'canteen-door'], ['canteen-door', 'clinic-door'], ['clinic-door', 'gap-n'], ['gap-n', 'wcmain-door'],
     ['gap-s', 'gap-n', { stairs: true, stepFree: false, passage: true, say: 'the walkway between the second and third sections of the Library & Academic Block' }],
     ['lib-ramp', 'admin-walkway', { indoor: true, passage: true, stepFree: true, say: 'the first-floor walkway to the Administration Block' }],
     ['plaza-w', 'lib-south'], ['lib-south', 'gap-s'], ['gap-s', 'plaza-m'], ['plaza-m', 'wc-east-door'], ['wc-east-door', 'plaza-e'],

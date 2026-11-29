@@ -11,6 +11,9 @@
  *   open   open ground people walk across (parking, seating, the gate, the
  *          ramp). Anything without it is treated as a building that a route
  *          line must not cut through.
+ *   structure  open ground that is a raised structure (the ramp): walked
+ *          along, by the links that lead onto it, but a route line must
+ *          never cut across it.
  *   audience  who may go there: 'public' (the default when absent), 'student'
  *          or 'staff'. Staff-only places are left out of student search and
  *          chat results. Only places the school has marked out of bounds are
@@ -121,7 +124,7 @@ window.GSL.campus = {
 
     'disability-path': {
       name: 'Disability Access Path', near: 'Library & Academic Block', pin: [833, 438],
-      open: true,
+      open: true, structure: true,
       shape: '806,377 854,378 856,444 808,440',
       desc: 'The step-free route into the Library & Academic Block. The first-floor walkway across to the Administration Block runs above it.',
       also: ['Accessible entrance', 'Wheelchair', 'Ramp', 'Step-free', 'Walkway']

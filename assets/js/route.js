@@ -154,11 +154,14 @@
   // ---- buildings a line must not cut through ---------------------------------
 
   var obstacleList = null;
-  /** Every place that isn't open ground, as polygons in plan space. */
+  /**
+   * What a route line must not cut through: every place that isn't open
+   * ground, plus open ground marked `structure` (the ramp), as polygons.
+   */
   function obstacles() {
     if (obstacleList) return obstacleList;
     var places = GSL.campus.places;
-    obstacleList = Object.keys(places).filter(function (id) { return !places[id].open; }).map(function (id) {
+    obstacleList = Object.keys(places).filter(function (id) { return !places[id].open || places[id].structure; }).map(function (id) {
       var poly = parseShape(places[id].shape);
       var xs = poly.map(function (p) { return p[0]; }), ys = poly.map(function (p) { return p[1]; });
       return { id: id, poly: poly, box: [Math.min.apply(null, xs), Math.min.apply(null, ys), Math.max.apply(null, xs), Math.max.apply(null, ys)] };
@@ -191,25 +194,60 @@
   }
 
   /**
-   * The building a straight line from a to b cuts through, or null. Grazing an
-   * edge (within a few plan units, the outlines are hand-drawn) doesn't count,
-   * nor does a building that contains `a` itself (a walker inside it).
+   * The building (or structure) a straight line from a to b cuts through, or
+   * null. The line is sampled every plan unit and tested against each outline
+   * in GSL.campus.places[].shape; a point more than half a unit inside counts.
+   * A building that contains `a` itself (a walker inside it) doesn't count, nor
+   * do the place ids in `ignore` (the buildings of the doors a link joins).
    */
-  function crossesBuilding(a, b) {
+  var CROSS_DEPTH = 0.5;
+  function crossesBuilding(a, b, ignore) {
     if (onPassage(a, b)) return null;
-    var steps = Math.max(2, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 2));
+    var steps = Math.max(2, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1])));
     var list = obstacles();
     var lo = [Math.min(a[0], b[0]), Math.min(a[1], b[1])], hi = [Math.max(a[0], b[0]), Math.max(a[1], b[1])];
     for (var k = 0; k < list.length; k++) {
       var poly = list[k].poly, box = list[k].box;
+      if (ignore && ignore.indexOf(list[k].id) >= 0) continue;
       if (hi[0] < box[0] || lo[0] > box[2] || hi[1] < box[1] || lo[1] > box[3]) continue;   // nowhere near
       if (insidePolygon(a, poly)) continue;
       for (var i = 1; i < steps; i++) {
         var p = [a[0] + (b[0] - a[0]) * i / steps, a[1] + (b[1] - a[1]) * i / steps];
-        if (depthIn(p, poly) > 3) return list[k].id;
+        if (depthIn(p, poly) > CROSS_DEPTH) return list[k].id;
       }
     }
     return null;
+  }
+
+  /**
+   * The building a network link between two points cuts through, or null.
+   * Links flagged `indoor` or `passage` are walkways through buildings and
+   * always pass; the building of a door (or gate) at either end, and any
+   * outline containing that door, are ignored.
+   */
+  function edgeCrosses(idA, idB) {
+    var routes = GSL.campus.routes, A = routes.nodes[idA], B = routes.nodes[idB];
+    if (!A || !B) return null;
+    var tag = null;
+    routes.edges.forEach(function (e) { if ((e[0] === idA && e[1] === idB) || (e[0] === idB && e[1] === idA)) tag = e[2] || {}; });
+    if (tag && (tag.indoor || tag.passage)) return null;
+    var ignore = [];
+    [A, B].forEach(function (n) {
+      if (n.kind !== 'door' && n.kind !== 'gate') return;
+      if (n.place) ignore.push(n.place);
+      obstacles().forEach(function (o) { if (insidePolygon(n.xy, o.poly)) ignore.push(o.id); });
+    });
+    return crossesBuilding(A.xy, B.xy, ignore);
+  }
+
+  /** Every link in the network that cuts through a building: [{ from, to, place }]. */
+  function edgeCrossings() {
+    var out = [];
+    GSL.campus.routes.edges.forEach(function (e) {
+      var hit = edgeCrosses(e[0], e[1]);
+      if (hit) out.push({ from: e[0], to: e[1], place: hit });
+    });
+    return out;
   }
 
   /**
@@ -1281,5 +1319,8 @@
     };
   }
 
-  GSL.route = { init: init, crossesBuilding: crossesBuilding, _floorOf: floorOf, _doorsFor: doorsFor };
+  GSL.route = {
+    init: init, crossesBuilding: crossesBuilding, edgeCrosses: edgeCrosses, edgeCrossings: edgeCrossings,
+    _floorOf: floorOf, _doorsFor: doorsFor
+  };
 }(window.GSL));
