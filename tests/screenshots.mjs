@@ -1,5 +1,5 @@
 // Screenshots at 390 and 1280 px: the chat, the route card, the Washrooms sheet
-// and the Whole map state. Usage: node screenshots.mjs <label>  (BASE overrides the URL)
+// and the view after closing a zoomed place card. Usage: node screenshots.mjs <label>
 import { chromium } from 'playwright';
 import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -36,15 +36,14 @@ for (const width of [390, 1280]) {
   await page.waitForTimeout(600);
   await shot('3-washrooms');
 
-  // 4. zoomed onto a place, then Whole map
+  // 4. zoomed onto a place, then the card closed: back to the whole campus
   await page.click('#btnWc');
   await page.click('#browseBtn');
   await page.click('#list button[data-id="the-dome"]');
   await page.waitForTimeout(600);
   await page.keyboard.press('Escape');
-  await quiet(page.click('.whole-map', { timeout: 1500 }));
   await page.waitForTimeout(600);
-  await shot('4-whole-map');
+  await shot('4-after-closing');
   await page.close();
 }
 await browser.close();

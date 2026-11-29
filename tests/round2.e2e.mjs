@@ -222,11 +222,9 @@ const fromOnCard = (page) => page.evaluate(() => { const s = document.querySelec
   await page.context().close();
 }
 
-// 3d/e. Card size, Whole map, campus stays in view
+// 3d/e. Card size, campus stays in view, closing the route resets the view
 for (const width of [390, 1280]) {
   const page = await freshPage(width, width < 700 ? 844 : 900);
-  const whole = await page.evaluate(() => { const b = document.querySelector('.whole-map'); const r = b.getBoundingClientRect(); return { vis: !b.hidden && r.width > 0, w: r.width, h: r.height, text: b.textContent.trim() }; });
-  check(`${width}px: "Whole map" is visible, labelled and at least 44 px`, whole.vis && whole.w >= 44 && whole.h >= 44 && /Whole map/.test(whole.text), whole);
 
   await page.evaluate(() => GSL.app.router.to({ svc: 'clinic', parent: 'canteen', label: 'Campus Clinic' }));
   await page.waitForTimeout(500);
@@ -253,9 +251,6 @@ for (const width of [390, 1280]) {
   await page.waitForTimeout(500);
   check(`${width}px: the campus stays in view for every start (Clinic route)`, !views.length, views);
 
-  await page.click('.whole-map');
-  await page.waitForTimeout(500);
-  check(`${width}px: "Whole map" restores the full campus view`, await page.evaluate(() => GSL.app.view.state().s === 1));
   await page.evaluate(() => GSL.app.view.zoomTo([900, 500], 2));
   await page.waitForTimeout(450);
   await page.click('#routeBar .route-clear');
@@ -310,7 +305,7 @@ for (const width of [390, 768, 1280]) {
   const page = await freshPage(width, width < 700 ? 844 : 900);
   const boxes = () => page.evaluate(() => {
     const sel = { ask: '#chatLaunch', chat: '#chatPanel', route: '#routeBar', info: '#info',
-      locate: '#btnLocate', pinsBtn: '#btnLabels', browse: '#browseBtn', whole: '.whole-map', clinic: '#btnClinic', wc: '#btnWc' };
+      locate: '#btnLocate', pinsBtn: '#btnLabels', browse: '#browseBtn', clinic: '#btnClinic', wc: '#btnWc' };
     const out = {};
     for (const [k, s] of Object.entries(sel)) {
       const el = document.querySelector(s);
@@ -394,7 +389,6 @@ for (const width of [390, 768, 1280]) {
     if (!(await page.locator('#routeBar .r-from-pick').count())) break;
     await page.selectOption('#routeBar .r-from-pick', { index: i }); await scan(`from ${i}`);
   }
-  await quiet(page.click('.whole-map', { timeout: 2000 })); await scan('whole map');
   await quiet(page.click('#routeBar .route-clear', { timeout: 2000 }));
   for (const q of ['hi', 'help', 'where am i', 'nearest washroom', 'I use a wheelchair', 'the library', 'someone fainted', 'when does the canteen open',
     'phone number of the registry', 'lunch', 'restricted building', 'asdf qwerty', 'from the dome', 'how far is it', 'thanks']) {

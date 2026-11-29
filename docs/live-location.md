@@ -65,9 +65,15 @@ Then open `http://localhost:8088/makola-campus-map.html`. Add `?fake=5.5465785,-
 The map takes the full width it is given and the page scrolls (it is not squeezed to fit one screen height).
 Phones: full-width map, details as bottom sheets. 721-1179 px: one column up to 960 px, with the place card,
 Clinic/Washrooms lists and directions below the map. 1180 px and wider: the map in a large left column (up to
-about 1000 px) and a sticky side panel (340-420 px) for details, directions, lists and the assistant. The
-control row (Clinic, Washrooms, Ask) sticks under the header on tablet and desktop. A route is framed inside
-the visible part of the map, scrolling the page and zooming out a little on short windows if needed.
+about 1000 px) and a sticky side panel (340-420 px) for details, directions, lists and the assistant. The side
+area is hidden while nothing is open, so the map is centred with no blank column. The control row (Clinic,
+Washrooms, Ask) sticks under the header on tablet and desktop. A route is framed inside the visible part of
+the map, scrolling the page and zooming out a little on short windows if needed.
+
+There is no reset button. Closing the route card, a place card or the Clinic/Washrooms sheet returns to the
+whole campus, as does a double-click on the map. Zoom stays between 0.7x and 2.6x, and the view can't be
+panned off campus: at least 60% of the campus outline stays in view (or, zoomed in, at least 60% of the view
+is campus).
 
 ## Caching
 
@@ -87,7 +93,7 @@ cd tests
 npm install            # Playwright 1.58.2, matching the Chromium already installed
 npm test               # makola.e2e.mjs, round2.e2e.mjs, routing.e2e.mjs; needs the site on http://127.0.0.1:8088 (BASE=... to change)
 node routeshots.mjs after  # Services Block -> Main Washroom and Main Entrance -> Clinic at 390 and 1280 px
-npm run screens -- after   # 390 and 1280 px screenshots (chat, route card, Washrooms sheet, Whole map) into tests/output/
+npm run screens -- after   # 390 and 1280 px screenshots (chat, route card, Washrooms sheet, view after closing a card) into tests/output/
 node audit.mjs         # every start x every destination: totals, building crossings, sample steps
 ```
 Serve the site first, for example `python -m http.server 8088` from the repo root, or the Docker image above. `tests/` is not copied into the Docker image.

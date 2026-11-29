@@ -27,24 +27,23 @@
    - phones: full width, details as bottom sheets
    - 721-1179 px: one column up to 960 px; details, directions and lists below the map
    - 1180 px and wider: the map in a large left column (up to about 1000 px), and
-     a sticky side panel (340-420 px) for details, directions, lists and the assistant */
+     a sticky side panel (340-420 px) for details, directions, lists and the assistant
+   The side area is hidden altogether while nothing is open (no blank column):
+   on wide screens the map is then centred in a single column. */
 .campus-makola{--wrap:900px}
 @media(min-width:721px){ .campus-makola{--wrap:960px} }
 @media(min-width:1180px){
   .campus-makola{--wrap:1480px}
   .map-layout{display:grid; grid-template-columns:minmax(0, 1fr) clamp(340px, 28vw, 420px); gap:0 22px; align-items:start}
   .map-layout > .hint{grid-column:1 / -1}
+  /* Nothing open: one centred column for the map. */
+  body.side-empty .map-layout{grid-template-columns:minmax(0, 1000px); justify-content:center}
 }
 
-/* The side area. Empty, it shows a short hint instead of a blank space. */
+/* The side area: details, directions, lists and the assistant. */
 .side{display:flex; flex-direction:column; gap:10px; margin-top:12px}
-.side-hint{display:none}
+body.side-empty .side{display:none}
 @media(min-width:721px){
-  .side-hint{
-    display:block; margin:0; padding:14px 16px; border:1px dashed #c9c2b4; border-radius:12px;
-    background:var(--surface); color:var(--muted); font-size:14px;
-  }
-  body.info-open .side-hint,body.route-open .side-hint,body.chat-open .side-hint,body.chat-bar .side-hint{display:none}
   /* The place card, Clinic and Washrooms sheets: a card in the side area, never over the map. */
   .side .info{
     position:static; width:auto; max-height:none; overflow:visible;
@@ -63,26 +62,18 @@
 @media(prefers-reduced-motion:reduce){ .side .info{animation:none} }
 
 /* ---------- the row of map controls above the plan ----------
-   Whole map on the left; Clinic, Washrooms and (on wider screens) Ask on the
-   right. On wider screens the row sticks under the header while the map scrolls. */
+   Clinic and Washrooms (sharing the row on phones); on wider screens they sit
+   on the left and Ask on the right, and the row sticks under the header. */
 .map-tools{display:flex; align-items:center; gap:8px; margin:0 0 10px}
-.map-tools .svc-bar{margin-left:auto}
+.map-tools .svc-bar{flex:1 1 auto}
+.map-tools .svc-btn{flex:1 1 0; justify-content:center}
 @media(min-width:721px){
   .map-tools{position:sticky; top:var(--header-h, 72px); z-index:40; margin:-11px -11px 10px; padding:11px; background:var(--surface); border-radius:16px 16px 0 0}
-  .map-tools .chat-launch{position:static; min-height:44px; padding:8px 16px; box-shadow:var(--shadow-md)}
+  .map-tools .svc-bar{flex:0 0 auto}
+  .map-tools .svc-btn{flex:0 0 auto}
+  .map-tools .chat-launch{position:static; margin-left:auto; min-height:44px; padding:8px 16px; box-shadow:var(--shadow-md)}
 }
-.whole-map{
-  position:relative; z-index:20;
-  display:inline-flex; align-items:center; gap:7px; min-height:44px; min-width:44px; padding:8px 14px;
-  font:inherit; font-size:13px; font-weight:650; color:var(--green-700);
-  background:var(--surface); border:1.5px solid var(--line); border-radius:99px;
-  box-shadow:var(--shadow-md); cursor:pointer;
-}
-.whole-map[hidden]{display:none}
-.whole-map.zoomed{background:var(--green); color:#fffdf7; border-color:var(--green-700)}
-.whole-map:hover{border-color:rgba(26,97,82,.55)}
-.whole-map,.svc-btn{white-space:nowrap}
-.whole-map svg{width:18px; height:18px; flex:none}
+.svc-btn{white-space:nowrap}
 @media(prefers-reduced-motion:reduce){ .layer.glide{transition:none} }
 
 /* ---------- traced building footprints ---------- */
@@ -221,7 +212,6 @@
   .panel{width:auto}
   .svc-bar{gap:6px}
   .svc-btn{padding:9px 12px 9px 9px}
-  .whole-map{padding:8px 12px}
   .info{padding-bottom:24px}
 }
 

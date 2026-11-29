@@ -32,8 +32,8 @@ async function snapshot(page) {
     const onScreen = (b) => b && b.b > 0 && b.t < innerHeight;
     const named = {
       ask: '#chatLaunch', locate: '#btnLocate', pinsBtn: '#btnLabels', browse: '#browseBtn',
-      whole: '.whole-map', clinic: '#btnClinic', wc: '#btnWc',
-      info: '#info', route: '#routeBar', chat: '#chatPanel', hint: '.side-hint', status: '#locStatus'
+      clinic: '#btnClinic', wc: '#btnWc',
+      info: '#info', route: '#routeBar', chat: '#chatPanel', status: '#locStatus'
     };
     const items = {};
     for (const [k, s] of Object.entries(named)) {
@@ -99,7 +99,7 @@ for (const height of [648, 900]) {
         if (overlap(s.items[keys[i]], s.items[keys[j]]) > 1) bad.push(`${keys[i]}×${keys[j]}`);
       }
       // Controls and (on tablet/desktop) sheets must not sit on a pin. Phones keep bottom sheets over the map.
-      const covering = Object.keys(s.items).filter((k) => !phone || !['info', 'route', 'chat', 'status', 'hint'].includes(k));
+      const covering = Object.keys(s.items).filter((k) => !phone || !['info', 'route', 'chat', 'status'].includes(k));
       if (!phone || name === 'load') {
         s.pins.forEach((p) => covering.forEach((k) => { if (overlap(s.items[k], p) > 1) bad.push(`${k}×pin:${p.id}`); }));
       }
@@ -155,20 +155,21 @@ for (const height of [648, 900]) {
       check(`${tag}: pin tap targets stay at least 44 x 44 px`, !hits.length, hits);
     }
 
-    // --- Whole map still resets, and the controls stay reachable while scrolling
+    // --- the controls stay reachable while scrolling, and a double-click resets the view
     if (!phone) {
       await page.evaluate(() => GSL.app.view.zoomTo([900, 500], 2));
       await page.waitForTimeout(450);
       await page.evaluate(() => window.scrollTo(0, 400));
       await page.waitForTimeout(150);
       const sticky = await page.evaluate(() => {
-        const h = document.querySelector('header').getBoundingClientRect(), w = document.querySelector('.whole-map').getBoundingClientRect();
+        const h = document.querySelector('header').getBoundingClientRect(), w = document.getElementById('btnClinic').getBoundingClientRect();
         return { header: h.top, whole: [w.top, w.bottom], inView: w.top >= h.bottom - 1 && w.bottom <= innerHeight };
       });
-      check(`${tag}: header and Whole map stay in view while the map scrolls`, sticky.header === 0 && sticky.inView, sticky);
-      await page.click('.whole-map');
+      check(`${tag}: header and map controls stay in view while the map scrolls`, sticky.header === 0 && sticky.inView, sticky);
+      const c = await page.locator('#canvas').boundingBox();
+      await page.mouse.dblclick(c.x + 8, Math.max(c.y + 8, 200));
       await page.waitForTimeout(450);
-      check(`${tag}: Whole map restores the full view`, await page.evaluate(() => GSL.app.view.state().s === 1));
+      check(`${tag}: a double-click on the map restores the full view`, await page.evaluate(() => GSL.app.view.state().s === 1));
     }
     check(`${tag}: no console errors`, !errors.length, errors);
     await page.close();

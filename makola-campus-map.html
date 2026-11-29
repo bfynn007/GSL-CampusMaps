@@ -115,12 +115,6 @@
 <div class="wrap layout">
   <main class="map-layout">
     <p class="hint">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M9 11.5V4.8a1.8 1.8 0 1 1 3.6 0v5.4"/>
-        <path d="M12.6 10.6V9a1.7 1.7 0 1 1 3.4 0v1.9"/>
-        <path d="M16 11.2v-.7a1.7 1.7 0 1 1 3.4 0V15a6 6 0 0 1-6 6h-1.7a6 6 0 0 1-5.2-3l-2.1-3.6a1.8 1.8 0 0 1 3-2l1.6 2"/>
-      </svg>
-      Click an arrow to see details about that location.
       <a class="campus-gps" href="https://www.google.com/maps?q=Ghana+School+of+Law,+Makola,+Accra"
          target="_blank" rel="noopener">Locate the campus on Google Map</a>
     </p>
@@ -167,9 +161,9 @@
     </div>
 
     <!-- Details, directions and the assistant. Beside the map on wide screens,
-         below it on tablets, so nothing covers the map; phones keep bottom sheets. -->
+         below it on tablets, so nothing covers the map; phones keep bottom sheets.
+         Hidden altogether while nothing is open. -->
     <aside class="side" id="side" aria-label="Details and directions">
-      <p class="side-hint">Tap a pin or ask a question.</p>
       <div class="info" id="info" role="dialog" aria-labelledby="info-title" hidden></div>
       <div class="notes">
         <p class="loc-status" id="locStatus" role="status" aria-live="polite" hidden></p>

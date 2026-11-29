@@ -192,7 +192,9 @@
    * .layer is scaled and moved with one transform, so pins, footprints, the
    * route line and the blue dot all stay on the plan; pins are counter-scaled
    * in CSS (--z) so they keep their size. While zoomed the plan can be dragged,
-   * and "Whole map" goes back. The visible area never leaves the campus crop.
+   * and closing a card, sheet or route goes back to the whole campus (as does a
+   * double-click on the map). Zoom stays between MIN_ZOOM and MAX_ZOOM, and the
+   * view is never panned off the campus (see campusInView).
    */
   var layer = canvas.querySelector('.layer');
   var mapTools = document.getElementById('mapTools');
@@ -209,19 +211,75 @@
   }
   measureLayout();
   window.addEventListener('resize', measureLayout);
-  var wholeBtn = document.createElement('button');
-  wholeBtn.type = 'button';
-  wholeBtn.className = 'whole-map';
-  wholeBtn.title = 'Show the whole campus';
-  wholeBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span>Whole map</span>';
-  // Always there, top-left in the row above the map; pressed-looking while zoomed in.
-  document.getElementById('mapTools').insertBefore(wholeBtn, document.getElementById('mapTools').firstChild);
+  // The campus outline in plan units, and points spread over it, for the pan limit below.
+  var CAMPUS = (GSL.geo.outline || []).map(function (ll) { return GSL.geo.toPlan(ll[0], ll[1]); });
+  var CAMPUS_SAMPLES = [];
+  (function () {
+    if (!CAMPUS.length) return;
+    var xs = CAMPUS.map(function (p) { return p[0]; }), ys = CAMPUS.map(function (p) { return p[1]; });
+    for (var x = Math.min.apply(null, xs); x <= Math.max.apply(null, xs); x += 16) {
+      for (var y = Math.min.apply(null, ys); y <= Math.max.apply(null, ys); y += 16) {
+        if (inside([x, y], CAMPUS)) CAMPUS_SAMPLES.push([x, y]);
+      }
+    }
+  }());
+  function inside(p, poly) {
+    var c = false;
+    for (var i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      if ((poly[i][1] > p[1]) !== (poly[j][1] > p[1]) && p[0] < (poly[j][0] - poly[i][0]) * (p[1] - poly[i][1]) / (poly[j][1] - poly[i][1]) + poly[i][0]) c = !c;
+    }
+    return c;
+  }
 
   function zoomScale() { return window.matchMedia(map.SHEET_BREAKPOINT).matches ? 2.2 : 1.7; }
+
+  var MIN_ZOOM = 0.7, MAX_ZOOM = 2.6;
+
+  /**
+   * How much of the campus a view shows: the share of the campus outline in
+   * view, or (zoomed in) the share of the view that is campus, whichever is
+   * larger. At least 0.6 means the map can never be left on empty ground.
+   */
+  function campusInView(s, tx, ty) {
+    if (!CAMPUS_SAMPLES.length) return 1;
+    var bl = layer.offsetLeft, bt = layer.offsetTop, lw = layer.offsetWidth, lh = layer.offsetHeight;
+    var cw = canvas.clientWidth, ch = canvas.clientHeight;
+    var seen = 0;
+    CAMPUS_SAMPLES.forEach(function (p) {
+      var x = bl + tx + s * p[0] / PLAN.width * lw, y = bt + ty + s * p[1] / PLAN.height * lh;
+      if (x >= 0 && x <= cw && y >= 0 && y <= ch) seen++;
+    });
+    var fill = 0, n = 0;
+    for (var gx = 0.05; gx < 1; gx += 0.1) {
+      for (var gy = 0.05; gy < 1; gy += 0.1) {
+        var px = ((gx * cw - bl - tx) / s) / lw * PLAN.width, py = ((gy * ch - bt - ty) / s) / lh * PLAN.height;
+        n++; if (inside([px, py], CAMPUS)) fill++;
+      }
+    }
+    return Math.max(seen / CAMPUS_SAMPLES.length, fill / n);
+  }
+
+  /** Move tx/ty the least distance towards the campus centre that shows enough of it. */
+  function keepCampusInView() {
+    if (campusInView(view.s, view.tx, view.ty) >= 0.6) return;
+    var bl = layer.offsetLeft, bt = layer.offsetTop;
+    var cx = CAMPUS_SAMPLES.reduce(function (a, p) { return a + p[0]; }, 0) / CAMPUS_SAMPLES.length;
+    var cy = CAMPUS_SAMPLES.reduce(function (a, p) { return a + p[1]; }, 0) / CAMPUS_SAMPLES.length;
+    var goal = [canvas.clientWidth / 2 - bl - view.s * cx / PLAN.width * layer.offsetWidth,
+      canvas.clientHeight / 2 - bt - view.s * cy / PLAN.height * layer.offsetHeight];
+    var lo = 0, hi = 1, from = [view.tx, view.ty];
+    for (var k = 0; k < 12; k++) {
+      var mid = (lo + hi) / 2;
+      if (campusInView(view.s, from[0] + (goal[0] - from[0]) * mid, from[1] + (goal[1] - from[1]) * mid) >= 0.6) hi = mid; else lo = mid;
+    }
+    view.tx = from[0] + (goal[0] - from[0]) * hi;
+    view.ty = from[1] + (goal[1] - from[1]) * hi;
+  }
 
   function applyView(animate) {
     var bl = layer.offsetLeft, bt = layer.offsetTop;
     var cw = canvas.clientWidth, ch = canvas.clientHeight;
+    view.s = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, view.s));
     var s = view.s;
     if (!view.fit && s <= 1.001) { view.s = s = 1; view.tx = view.ty = 0; }
     // Normally the visible box stays inside the area the unzoomed map shows. A
@@ -231,12 +289,12 @@
       view.tx = Math.min((s - 1) * bl, Math.max((1 - s) * (cw - bl), view.tx));
       view.ty = Math.min((s - 1) * bt, Math.max((1 - s) * (ch - bt), view.ty));
     }
+    if (s !== 1 || view.tx || view.ty) keepCampusInView();
     layer.classList.toggle('glide', !!animate);
     var plain = s === 1 && !view.tx && !view.ty;
     layer.style.transform = plain ? '' : 'translate(' + view.tx.toFixed(1) + 'px,' + view.ty.toFixed(1) + 'px) scale(' + s.toFixed(3) + ')';
     layer.style.setProperty('--z', s.toFixed(3));
     canvas.classList.toggle('zoomed', s > 1);
-    wholeBtn.classList.toggle('zoomed', s !== 1);
   }
 
   /**
@@ -310,7 +368,12 @@
 
   function resetView() { view.s = 1; view.fit = false; applyView(true); }
 
-  wholeBtn.addEventListener('click', function (event) { event.stopPropagation(); resetView(); });
+  // A double-click (or double-tap) on the map, not on a pin, goes back to the whole campus.
+  canvas.addEventListener('dblclick', function (event) {
+    if (event.target.closest('.pin')) return;
+    event.preventDefault();
+    resetView();
+  });
   window.addEventListener('resize', function () { applyView(false); });
   // Keep the desktop details card beside its pointer once the zoom settles.
   layer.addEventListener('transitionend', function (event) {
@@ -323,7 +386,7 @@
   // Drag to pan while zoomed. A drag never counts as a tap on a pin.
   var drag = null, dragged = false;
   canvas.addEventListener('pointerdown', function (event) {
-    if (view.s === 1 || event.button > 0 || event.target.closest('.info,.svc-bar,.notes,.whole-map')) return;
+    if (view.s === 1 || event.button > 0 || event.target.closest('.info,.svc-bar,.notes')) return;
     drag = { x: event.clientX, y: event.clientY, tx: view.tx, ty: view.ty, id: event.pointerId };
     dragged = false;
   });
@@ -436,7 +499,13 @@
     if (infoRelease) { var r = infoRelease; infoRelease = null; r(focusTo); }
   }
 
-  function clear(focusTo) {
+  /**
+   * Close the place card or a Clinic/Washrooms sheet. Closing one goes back to
+   * the whole-campus view, unless keepView (a route is about to be framed).
+   */
+  function clear(focusTo, keepView) {
+    var wasOpen = !!(svcSheet || svcSelected || selected);
+    if (wasOpen && !keepView) resetView();
     if (svcSheet && !svcSelected && !selected) { svcSheet = null; hideInfo(focusTo); return; }
     if (svcSelected) {
       var svcPin = pinOf(svcSelected);
@@ -486,7 +555,7 @@
     var button = info.querySelector('.dir-btn');
     if (!button) return;
     button.addEventListener('click', function () {
-      clear(false);
+      clear(false, true);
       router.to(request);
       if (!routeBar.hidden) routeBar.focus({ preventScroll: true });   // focus moves to the directions card
     });
@@ -620,7 +689,7 @@
     info.querySelectorAll('[data-svc-go]').forEach(function (b) {
       b.addEventListener('click', function () {
         var point = SVC_POINTS[b.dataset.svcGo];
-        clear(false);
+        clear(false, true);
         router.to({ svc: point.key, parent: point.parent, label: point.name });
         if (!routeBar.hidden) routeBar.focus({ preventScroll: true });
       });
@@ -726,7 +795,31 @@
   var chat = null;                      // set below
   new MutationObserver(function () {
     document.body.classList.toggle('route-open', !routeBar.hidden);
+    sideState();
   }).observe(routeBar, { attributes: true, attributeFilter: ['hidden'] });
+
+  /** The side area shows only while it has something in it (no blank column). */
+  var locStatusEl = document.getElementById('locStatus');
+  function sideState() {
+    var b = document.body.classList;
+    b.toggle('status-open', !locStatusEl.hidden);
+    var empty = !(b.contains('info-open') || b.contains('route-open') || b.contains('chat-open') || b.contains('chat-bar') || b.contains('status-open'));
+    if (empty !== b.contains('side-empty')) b.toggle('side-empty', empty);
+  }
+  new MutationObserver(sideState).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  new MutationObserver(sideState).observe(locStatusEl, { attributes: true, attributeFilter: ['hidden'] });
+  sideState();
+  // The map changes width when the side panel opens or closes: keep the view and names in step.
+  if (window.ResizeObserver) {
+    var lastW = canvas.clientWidth;
+    new ResizeObserver(function () {
+      if (canvas.clientWidth === lastW) return;
+      lastW = canvas.clientWidth;
+      measureLayout();
+      applyView(false);
+      declutter();
+    }).observe(canvas);
+  }
 
   /** On phones the card is below the map: bring it into view without losing the map. */
   function revealRoute() {
@@ -753,7 +846,7 @@
     // A new route: close the place card, show all of the route, keep its card in view.
     onRoute: function (points) {
       if (!points) return;
-      clear(false);          // keep focus where it is (the assistant's input, say)
+      clear(false, true);    // keep focus where it is (the assistant's input, say); the route is framed next
       // After the card is drawn, so the fit can keep the route clear of it.
       setTimeout(function () { revealRoute(); fitTo(points); }, 0);
     },
