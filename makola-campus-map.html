@@ -114,6 +114,9 @@
 
 <div class="wrap">
   <main>
+    <!-- The hint and the install banner share one slot of fixed height: the
+         banner appears in place of the hint, so nothing below it moves. -->
+    <div class="topline">
     <p class="hint">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M9 11.5V4.8a1.8 1.8 0 1 1 3.6 0v5.4"/>
@@ -124,6 +127,8 @@
       <a class="campus-gps" href="https://www.google.com/maps?q=Ghana+School+of+Law,+Makola,+Accra"
          target="_blank" rel="noopener">Locate the campus on Google Map</a>
     </p>
+    <p class="install-hint" id="installHint" hidden></p>
+    </div>
 
     <div class="stage">
       <!-- Map controls sit in their own row, so none of them cover a pin or its name. -->
@@ -167,9 +172,6 @@
       <p class="loc-status" id="locStatus" role="status" aria-live="polite" hidden></p>
       <section class="route-bar" id="routeBar" aria-label="Directions" hidden></section>
     </div>
-
-    <!-- Below the map, so appearing after load never pushes the map down. -->
-    <p class="install-hint" id="installHint" hidden></p>
   </main>
 </div>
 

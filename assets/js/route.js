@@ -499,8 +499,8 @@
     var frame = null;
     if (merged.length && merged[0].kind !== 'indoor' && path.length > 1) {
       // (The place walked past may be the frame: the "past ..." words are dropped then.)
-      var used = [merged[0].to, opt.building, (merged[0].where || '').replace(/^(towards|into) (the )?/i, '')]
-        .filter(Boolean).map(function (n) { return n.replace(/^the /i, ''); });
+      var said = [merged[0].to, opt.building, merged[0].where].filter(Boolean).join(' | ');
+      var used = placePolygons().map(function (p) { return p.name; }).filter(function (n) { return said.indexOf(n) >= 0; });
       frame = frameOfReference(path[0], path[1], opt.leaving, used);
     }
     var framed = frame && (frame.face || frame.name);
