@@ -298,9 +298,19 @@
       routed = true;
       if (result.arrived) { add('bot', 'Good news: you&rsquo;re already at ' + esc(result.spoken) + '.'); return; }
       add('bot', (result.stepFree ? '<b>Step-free route</b> ' : 'Directions ') + fromWords(result) + ' to ' + esc(result.spoken) + ': <b>' +
-        result.metres + ' m</b>, ' + walk(result.minutes) + '. ' +
-        one(['Follow the dashes on the map.', 'The dashes on the map show the way.']) +
+        result.metres + ' m</b>, ' + walk(result.minutes) + '.' + stepsHtml(result) +
         (ctx.extra || '') + locationHint(result));
+    }
+
+    /**
+     * The way there in words: the drawn route's own steps (the same list the
+     * directions card shows), so chat and map always agree. With My location
+     * on they start from where the walker is; otherwise from the stated or
+     * picked start.
+     */
+    function stepsHtml(result) {
+      return result && result.steps && result.steps.length
+        ? '<ol class="chat-steps">' + result.steps.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') + '</ol>' : '';
     }
 
     function routeOptions(ctx) {
@@ -512,7 +522,7 @@
         return;
       }
       add('bot', washroomList(result, ctx) + (result.arrived ? 'The ' + esc(result.destination) + ' is in the same building.'
-        : 'The route to the ' + esc(result.destination) + ' is on the map.') + locationHint(result));
+        : 'The way to the ' + esc(result.destination) + ':' + stepsHtml(result)) + locationHint(result));
     }
 
     /**
@@ -604,7 +614,7 @@
       routed = true;
       lastRow = null;
       add('bot', (result.stepFree ? '<b>Step-free route</b> ' : 'Directions ') + fromWords(result) + ' to ' + esc(result.spoken) + ': <b>' +
-        result.metres + ' m</b>, ' + walk(result.minutes) + '. The dashes on the map show the way.' +
+        result.metres + ' m</b>, ' + walk(result.minutes) + '.' + stepsHtml(result) +
         (closer ? '<div class="chat-acts">' + button('Or the ' + closer.name + ' is closer (' + closer.m.metres + ' m)', function () { goTo(closer, ctx); }) + '</div>' : '') +
         locationHint(result));
       return true;
@@ -614,7 +624,7 @@
       var result = o.router.to(x.req, routeOptions(ctx));
       if (!result.ok) { refusal(result, x.req); return; }
       routed = true;
-      add('bot', 'Directions ' + fromWords(result) + ' to ' + esc(result.spoken) + ': <b>' + result.metres + ' m</b>, ' + walk(result.minutes) + '.');
+      add('bot', 'Directions ' + fromWords(result) + ' to ' + esc(result.spoken) + ': <b>' + result.metres + ' m</b>, ' + walk(result.minutes) + '.' + stepsHtml(result));
     }
 
     // ---- emergency

@@ -174,9 +174,13 @@ main{padding:18px 0 60px}
 /* An invisible 44 x 44 px tap target on the pin itself (which never moves:
    only .bob inside it bounces), centred on the arrow's resting place. */
 .pin::before{
-  content:""; position:absolute; left:50%; bottom:-6px; width:44px; height:48px;
+  content:""; position:absolute; left:50%; top:-4px; width:44px; height:max(48px, calc(100% + 8px));
   transform:translateX(-50%); border-radius:12px;
 }
+/* Lower pins sit above higher ones (--zy is the pin's map y), and a hit area
+   only reaches down, so it never covers the arrow of the pin above it. */
+.pins .pin,.svcpins .pin{z-index:var(--zy, 1)}
+.pins .pin:focus-visible,.pins .pin.on,.svcpins .pin:focus-visible,.svcpins .pin.on{z-index:2000}
 /* Under a finger or the pointer, the arrow holds still. */
 .pin:hover .bob,.pin:active .bob,.pin:focus-visible .bob,
 .pin:hover .ground,.pin:active .ground,.pin:focus-visible .ground{animation-play-state:paused}
@@ -225,7 +229,7 @@ main{padding:18px 0 60px}
 }
 
 /* hover / keyboard focus: light the chip up */
-.pin:hover,.pin:focus-visible{z-index:4}
+.pin:focus-visible{z-index:2000}
 .pin:hover .chip,.pin:focus-visible .chip,.pin.hot .chip{
   transform:scale(1.08); background:var(--marker-strong); color:#fffdf7;
   border-color:var(--marker); box-shadow:var(--shadow-md); text-shadow:none;

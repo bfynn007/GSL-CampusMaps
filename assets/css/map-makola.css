@@ -21,15 +21,20 @@
 .layer.glide{transition:transform .38s var(--ease)}
 .layer .pin{transform-origin:50% 100%; transform:translate(-50%,-100%) scale(calc(1 / var(--z, 1)))}
 .canvas.zoomed{touch-action:none; cursor:grab}
+/* ---------- the row of map controls above the plan ---------- */
+.map-tools{display:flex; align-items:center; justify-content:space-between; gap:8px; margin:0 0 10px}
 .whole-map{
-  position:absolute; top:21px; left:21px; z-index:20;
-  display:inline-flex; align-items:center; gap:7px; min-height:44px; padding:8px 14px;
+  position:relative; z-index:20;
+  display:inline-flex; align-items:center; gap:7px; min-height:44px; min-width:44px; padding:8px 14px;
   font:inherit; font-size:13px; font-weight:650; color:var(--green-700);
   background:var(--surface); border:1.5px solid var(--line); border-radius:99px;
   box-shadow:var(--shadow-md); cursor:pointer;
 }
 .whole-map[hidden]{display:none}
-.whole-map svg{width:18px; height:18px}
+.whole-map.zoomed{background:var(--green); color:#fffdf7; border-color:var(--green-700)}
+.whole-map:hover{border-color:rgba(26,97,82,.55)}
+.whole-map,.svc-btn{white-space:nowrap}
+.whole-map svg{width:18px; height:18px; flex:none}
 @media(prefers-reduced-motion:reduce){ .layer.glide{transition:none} }
 
 /* ---------- traced building footprints ---------- */
@@ -88,9 +93,9 @@
 .empty b{display:block; color:var(--ink); font-weight:600; margin-bottom:3px}
 
 /* ---------- emergency service buttons (top-right of the map box) ---------- */
-.svc-bar{position:absolute; top:21px; right:21px; z-index:20; display:flex; gap:8px}
+.svc-bar{display:flex; gap:8px}
 .svc-btn{
-  display:flex; align-items:center; gap:8px;
+  display:flex; align-items:center; gap:8px; min-height:44px; min-width:44px;
   padding:8px 13px 8px 9px; font:inherit; font-size:13px; font-weight:650;
   cursor:pointer; border-radius:99px; border:1.5px solid;
   background:var(--surface); box-shadow:var(--shadow-md);
@@ -159,9 +164,9 @@
 /* ---------- narrow screens ---------- */
 @media(max-width:720px){
   .panel{width:auto}
-  .svc-bar{top:13px; right:13px; gap:6px}
-  .svc-btn{padding:9px; border-radius:50%}
-  .svc-btn .label{display:none}
+  .svc-bar{gap:6px}
+  .svc-btn{padding:9px 12px 9px 9px}
+  .whole-map{padding:8px 12px}
   .info{padding-bottom:24px}
 }
 

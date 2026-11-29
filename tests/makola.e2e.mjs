@@ -257,7 +257,10 @@ for (const width of [360, 390, 768, 1280]) {
 
   await page.evaluate(() => GSL.app.view.reset());
   await page.waitForTimeout(450);
-  await page.locator('.pin[data-id="entrance-construction"]').click({ force: true });
+  const hzPin = page.locator('.pin[data-id="entrance-construction"]');
+  const hzBox = await hzPin.boundingBox();
+  await page.mouse.move(2, 2);          // no hover label left over a neighbouring pin
+  await hzPin.click({ force: true, position: { x: hzBox.width / 2, y: 8 } });   // the top of its arrow: the car park pin overlaps the bottom at phone scale
   const hz = await page.evaluate(() => ({ dir: !!document.querySelector('#info .dir-btn'), warn: !!document.querySelector('#info .fact.hazard') }));
   check('Entrance Construction is a warning with no Directions button', !hz.dir && hz.warn, hz);
   await page.keyboard.press('Escape');

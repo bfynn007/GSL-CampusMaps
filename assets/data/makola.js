@@ -263,7 +263,8 @@ window.GSL.campus = {
         shape: '879,322 930,322 931,371 878,371',
         desc: 'First aid and campus health services.',
         hours: null,     // TODO: opening times not supplied yet
-        where: 'Under the same roof as the Canteen, at the far end of the block. Take the path that runs behind the Library & Academic Block toward the Main Washroom. The clinic is on your right at the end of that stretch.'
+        // Where it is only. How to get there is written from the route itself.
+        where: 'Under the same roof as the Canteen, at the south end of the block (the bottom on the map), facing the Library & Academic Block.'
       }]
     },
 

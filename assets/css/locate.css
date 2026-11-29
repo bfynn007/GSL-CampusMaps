@@ -25,7 +25,7 @@
     width:min(420px, calc(100vw - 32px)); pointer-events:none;
   }
   .notes > *{pointer-events:auto}
-  .route-bar{max-height:min(62vh, 560px); overflow:auto}
+  .route-bar{max-height:40vh; overflow:auto}
 }
 @media (min-width:721px) and (max-width:1179px){ .notes{width:min(400px, 52vw)} }
 .route-bar:focus{outline:none}
@@ -65,6 +65,16 @@ body.info-open .route-bar{display:none}
 .route-line .end-mark .core{fill:#fff}
 .route-line.urgent .goal{fill:#b3261e}
 .route-line.urgent .goal-ring{stroke:rgba(179,38,30,.6)}
+/* "Start" / "Destination" right beside the markers; counter-scaled like pins, so 12 px at any zoom. */
+.route-tag{
+  position:absolute; z-index:6; pointer-events:none; white-space:nowrap;
+  transform-origin:50% 100%; transform:translate(-50%, calc(-100% - 16px)) scale(calc(1 / var(--z, 1)));
+  padding:2px 8px; border-radius:99px; font-size:12.5px; font-weight:700; line-height:1.4;
+  color:#fff; background:#1a6152; box-shadow:0 1px 3px rgba(0,0,0,.35); border:1.5px solid #fff;
+}
+.route-tag[hidden]{display:none}
+.route-tag.end{background:#1d4ed8}
+.route-tag.end.urgent{background:#b3261e}
 .route-line .goal-ring{fill:none; stroke:rgba(37,99,235,.5); stroke-width:2.5; transform-box:fill-box; transform-origin:center; animation:route-goal 1.8s ease-out infinite}
 @keyframes route-goal{0%{transform:scale(.6); opacity:1} 100%{transform:scale(1.5); opacity:0}}
 @media (prefers-reduced-motion:reduce){.route-line .goal-ring{animation:none}}
@@ -75,8 +85,13 @@ body.info-open .route-bar{display:none}
 .route-bar .r-meta{color:var(--ink); font-weight:600}
 .route-bar .r-door,.route-bar .r-in,.route-bar .r-from,.route-bar .r-draft{flex-basis:100%}
 .route-bar .r-draft{font-size:.8rem}
-.route-bar .r-head{flex-basis:100%; color:var(--ink); font-size:.95rem}
-.route-bar .r-head small{color:var(--muted); font-size:.82rem}
+/* One line: name (ellipsis if long), then distance and time. */
+.route-bar .r-head{flex-basis:100%; display:flex; align-items:baseline; gap:10px; min-width:0; color:var(--ink); font-size:.95rem}
+.route-bar .r-name{flex:1 1 auto; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.route-bar .r-head small{color:var(--muted); font-size:.82rem; font-weight:400}
+.route-bar .r-head .r-meta{flex:none}
+/* Compact: never more than about 40% of the screen; the card scrolls inside. */
+.route-bar{max-height:40vh; overflow:auto}
 .route-bar .r-access{flex-basis:100%; display:flex; align-items:flex-start; gap:6px; min-height:1.4em; color:var(--ink)}
 .route-bar .r-access svg{width:16px; height:16px; flex:none; margin-top:2px}
 .route-bar .r-access.ok{color:#14532d; font-weight:600}
@@ -121,7 +136,7 @@ body.info-open .route-bar{display:none}
   .route-bar .r-in{order:4}
   .route-bar .r-steps{order:5}
   .route-bar .r-legend{order:6}
-  .route-bar .r-draft{display:none}      /* the 'still being checked' note: kept short on phones, as before */
+  .route-bar > .r-draft{display:none}      /* kept short on phones; the note is inside Steps */
 }
 
 /* ---- route options and steps ---- */
@@ -130,7 +145,11 @@ body.info-open .route-bar{display:none}
 .route-bar .r-opt input[type="checkbox"]{width:20px; height:20px; accent-color:var(--green)}
 .route-bar .r-from-pick{font:inherit; font-size:.88rem; max-width:200px; min-height:36px; padding:4px 6px; border:1px solid #b9b2a3; border-radius:6px; background:#fff}
 .route-bar .r-steps{flex-basis:100%}
-.route-bar .r-steps summary{cursor:pointer; color:var(--green-700); font-weight:600; font-size:.9rem; min-height:32px; display:flex; align-items:center}
+.route-bar .r-steps summary{cursor:pointer; color:var(--green-700); font-weight:600; font-size:.9rem; min-height:36px; display:flex; align-items:center; gap:6px; list-style:none}
+.route-bar .r-steps summary::-webkit-details-marker{display:none}
+.route-bar .r-steps summary::after{content:""; width:8px; height:8px; border-right:2.5px solid currentColor; border-bottom:2.5px solid currentColor; transform:rotate(45deg) translateY(-3px); transition:transform .2s}
+.route-bar .r-steps[open] summary::after{transform:rotate(-135deg) translateY(-1px)}
+.route-bar .r-steps .r-draft{margin:6px 0 0; color:var(--muted)}
 .route-bar .r-steps ol{margin:4px 0 0; padding-left:20px; font-size:.88rem; color:var(--ink); max-height:26vh; overflow:auto}
 
 /* ---- install hint ---- */

@@ -16,13 +16,18 @@ window.GSL = window.GSL || {};
   /** Below this width the details card becomes a bottom sheet in CSS. */
   var SHEET_BREAKPOINT = '(max-width:720px)';
 
+  /** An icon's markup, or '' if this icon set doesn't have it (never "undefined"). */
+  function icon(name) { return (GSL.icons && typeof GSL.icons[name] === 'string') ? GSL.icons[name] : ''; }
+  /** A value as text for a template: '' for undefined or null, never the words. */
+  function txt(value) { return value === undefined || value === null ? '' : String(value); }
+
   /**
    * Escape a value for interpolation into an HTML template string.
    * @param {*} value
    * @returns {string}
    */
   function esc(value) {
-    return String(value)
+    return txt(value)
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
@@ -65,9 +70,9 @@ window.GSL = window.GSL || {};
     return '<button type="button" class="pin' + (options.className ? ' ' + options.className : '') + '"' +
       ' data-id="' + esc(options.id) + '"' + extraData +
       ' style="left:' + options.xPercent.toFixed(2) + '%; top:' + options.yPercent.toFixed(2) + '%;' +
-      ' --d:' + timing.delay + 'ms; --dur:' + timing.duration + 's"' +
+      ' --d:' + timing.delay + 'ms; --dur:' + timing.duration + 's; --zy:' + Math.round(options.yPercent * 10) + '"' +
       ' aria-label="' + esc(options.name) + '">' +
-        '<span class="bob"><span class="chip">' + esc(options.name) + '</span>' + GSL.icons.ARROW + '</span>' +
+        '<span class="bob"><span class="chip">' + esc(options.name) + '</span>' + icon('ARROW') + '</span>' +
         '<span class="ground"></span>' +
         (options.ring ? '<span class="ring"></span>' : '') +
       '</button>';

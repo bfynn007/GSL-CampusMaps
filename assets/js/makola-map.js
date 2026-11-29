@@ -12,6 +12,11 @@
 
   var map = GSL.map;
   var esc = map.esc;
+
+  /** An icon's markup, or '' if this icon set doesn't have it (never "undefined"). */
+  function icon(name) { return (GSL.icons && typeof GSL.icons[name] === 'string') ? GSL.icons[name] : ''; }
+  /** A value as text for a template: '' for undefined or null, never the words. */
+  function txt(value) { return value === undefined || value === null ? '' : String(value); }
   var PLACES = GSL.campus.places;
   var SERVICES = GSL.campus.services;
   var PLAN = GSL.campus.plan;
@@ -107,9 +112,9 @@
         (row.svc ? ' data-service="' + esc(row.svc.service) + '" data-point="' + esc(row.svc.key) + '"' +
           ' data-label="' + esc(row.svc.label || '') + '"' : '') +
         (current ? ' aria-current="true" aria-selected="true"' : ' aria-selected="false"') + '>' +
-          '<span class="glyph' + (row.hazard ? ' hazard' : '') + '">' + (row.hazard ? GSL.icons.WARN
-            : row.kind === 'service' ? (row.svc.service === 'clinic' ? GSL.icons.CROSS : GSL.icons.WC)
-            : row.kind === 'room' ? GSL.icons.DOOR : GSL.icons.PIN) + '</span>' +
+          '<span class="glyph' + (row.hazard ? ' hazard' : '') + '">' + (row.hazard ? icon('WARN')
+            : row.kind === 'service' ? (row.svc.service === 'clinic' ? icon('CROSS') : icon('WC'))
+            : row.kind === 'room' ? icon('DOOR') : icon('PIN')) + '</span>' +
           '<span class="txt"><b>' + esc(row.label) + '</b>' +
           (row.hazard ? '<small class="hazard-note">Hazard: access restricted</small>'
             : row.sub ? '<small>' + (row.kind === 'room' ? 'in ' : '') + esc(row.sub) + '</small>' : '') + '</span>' +
@@ -194,9 +199,10 @@
   var wholeBtn = document.createElement('button');
   wholeBtn.type = 'button';
   wholeBtn.className = 'whole-map';
-  wholeBtn.hidden = true;
+  wholeBtn.title = 'Show the whole campus';
   wholeBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span>Whole map</span>';
-  canvas.appendChild(wholeBtn);
+  // Always there, top-left in the row above the map; pressed-looking while zoomed in.
+  document.getElementById('mapTools').insertBefore(wholeBtn, document.getElementById('mapTools').firstChild);
 
   function zoomScale() { return window.matchMedia(map.SHEET_BREAKPOINT).matches ? 2.2 : 1.7; }
 
@@ -212,7 +218,7 @@
     layer.style.transform = s === 1 ? '' : 'translate(' + view.tx.toFixed(1) + 'px,' + view.ty.toFixed(1) + 'px) scale(' + s.toFixed(3) + ')';
     layer.style.setProperty('--z', s.toFixed(3));
     canvas.classList.toggle('zoomed', s > 1);
-    wholeBtn.hidden = s === 1;
+    wholeBtn.classList.toggle('zoomed', s > 1);
   }
 
   /**
@@ -255,8 +261,13 @@
     var xs = points.map(function (p) { return p[0]; }), ys = points.map(function (p) { return p[1]; });
     var x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs);
     var y0 = Math.min.apply(null, ys), y1 = Math.max.apply(null, ys);
+    // A very short route (or a start at the destination) still shows its
+    // surroundings: never fit to less than about 40 x 40 m of the plan.
+    var MIN = 280;
+    if (x1 - x0 < MIN) { x0 -= (MIN - (x1 - x0)) / 2; x1 = x0 + MIN; }
+    if (y1 - y0 < MIN) { y0 -= (MIN - (y1 - y0)) / 2; y1 = y0 + MIN; }
     var w = (x1 - x0) * layer.offsetWidth / PLAN.width, h = (y1 - y0) * layer.offsetHeight / PLAN.height;
-    var box = freeBox(), pad = 50;
+    var box = freeBox(), pad = 30;
     var s = Math.max(1, Math.min(zoomScale(), box.w / (w + pad * 2), box.h / (h + pad * 2)));
     zoomTo([(x0 + x1) / 2, (y0 + y1) / 2], s, box);
   }
@@ -361,15 +372,15 @@
    */
   function cardHtml(place, room) {
     var count = place.rooms ? place.rooms.length : 0;
-    return '<button type="button" class="close" aria-label="Close details">' + GSL.icons.CLOSE + '</button>' +
+    return '<button type="button" class="close" aria-label="Close details">' + icon('CLOSE') + '</button>' +
       '<h2 id="info-title">' + esc(place.name) + '</h2>' +
       '<p class="desc">' + esc(place.desc) + '</p>' +
       '<div class="facts">' +
-        '<span class="fact">' + GSL.icons.NEAR + 'Near ' + esc(place.near) + '</span>' +
-        (count ? '<span class="fact tally">' + GSL.icons.ROOM + count +
+        '<span class="fact">' + icon('NEAR') + 'Near ' + esc(place.near) + '</span>' +
+        (count ? '<span class="fact tally">' + icon('ROOM') + count +
           (count === 1 ? ' listing' : ' listings') + '</span>' : '') +
-        (place.hazard ? '<span class="fact hazard">' + GSL.icons.WARN + 'Hazard: access restricted</span>'
-          : place.restricted ? '<span class="fact warn">' + GSL.icons.LOCK + 'No student access</span>' : '') +
+        (place.hazard ? '<span class="fact hazard">' + icon('WARN') + 'Hazard: access restricted</span>'
+          : place.restricted ? '<span class="fact warn">' + icon('LOCK') + 'No student access</span>' : '') +
       '</div>' +
       (count
         ? '<h3>Inside this building</h3><ul class="rooms">' +
@@ -499,20 +510,36 @@
     var isClinic = point.service === 'clinic';
     info.classList.remove('hazard');
     info.innerHTML =
-      '<button type="button" class="close" aria-label="Close details">' + GSL.icons.CLOSE + '</button>' +
+      '<button type="button" class="close" aria-label="Close details">' + icon('CLOSE') + '</button>' +
       '<h2 id="info-title">' + esc(point.name) + '</h2>' +
       '<p class="desc">' + esc(point.desc) + '</p>' +
       '<div class="facts">' +
         '<span class="fact ' + (isClinic ? 'clinic' : 'wc') + '">' +
-        (isClinic ? GSL.icons.CROSS : GSL.icons.WC) + esc(SERVICES[point.service].name) + '</span>' +
-        '<span class="fact">' + GSL.icons.NEAR + 'In ' + esc(PLACES[point.parent].name) + '</span>' +
+        (isClinic ? icon('CROSS') : icon('WC')) + esc(SERVICES[point.service].name) + '</span>' +
+        '<span class="fact">' + icon('NEAR') + 'In ' + esc(PLACES[point.parent].name) + '</span>' +
       '</div>' +
-      '<p class="where"><b>How to find it</b>' + esc(point.where) + '</p>' + DIR_BTN;
+      '<p class="where"><b>Where it is</b>' + esc(point.where) + '</p>' +
+      howToGet({ svc: key, parent: point.parent, label: point.name }) + DIR_BTN;
     wireDirections({ svc: key, parent: point.parent, label: point.name });
 
     showInfo();
     map.replayEntrance(info, function () { map.placeCard(canvas, pin, info); });
     info.querySelector('.close').addEventListener('click', function () { clear(pin); });
+  }
+
+  /**
+   * "How to get there", written from the same route the Directions button
+   * draws (router.measure), so the card can never contradict the steps.
+   */
+  function howToGet(request) {
+    if (!router) return '';
+    var m = router.measure(request);
+    var from = router.start();
+    var fromText = from.live ? 'from where you are' : 'from ' + (/^the /i.test(from.name) ? from.name : 'the ' + from.name);
+    if (!m.ok) return '<p class="where"><b>How to get there</b>' + esc(m.text) + '</p>';
+    if (m.arrived || !m.steps.length) return '<p class="where"><b>How to get there</b>You&rsquo;re already there.</p>';
+    return '<div class="where"><b>How to get there ' + esc(fromText) + ' (' + m.metres + ' m)</b><ol>' +
+      m.steps.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') + '</ol></div>';
   }
 
   svcpins.addEventListener('click', function (event) {

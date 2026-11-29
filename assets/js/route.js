@@ -52,6 +52,11 @@
 
   var plan = GSL.campus.plan;
 
+  /** An icon's markup, or '' if this icon set doesn't have it (never "undefined"). */
+  function icon(name) { return (GSL.icons && typeof GSL.icons[name] === 'string') ? GSL.icons[name] : ''; }
+  /** A value as text for a template: '' for undefined or null, never the words. */
+  function txt(value) { return value === undefined || value === null ? '' : String(value); }
+
   // ---- distances ------------------------------------------------------------
 
   var KLAT = 111320, KLON = 111320 * Math.cos(5.5466 * Math.PI / 180);
@@ -358,15 +363,25 @@
    * building right beside it ({ side: 'left'|'right', name }). Never the place
    * being left, nor big open ground. null when there is nothing to go by.
    */
-  function frameOfReference(start, next, leaving) {
+  function frameOfReference(start, next, leaving, avoid) {
     var dx = next[0] - start[0], dy = next[1] - start[1], len = Math.hypot(dx, dy);
     if (!len) return null;
-    var list = placePolygons().filter(function (p) {
+    avoid = avoid || [];
+    var ahead = placePolygons().filter(function (p) {
       return p.id !== leaving && !insidePolygon(start, p.poly) && !(p.open && p.area > BIG_OPEN);
     });
-    for (var t = 6; t < 200; t += 4) {         // about 30 m ahead; further is no help
+    var list = ahead.filter(function (p) { return avoid.indexOf(p.name) < 0; });
+    // The first place in line is what the walker faces; if the step already
+    // names it, don't look past it to something hidden behind.
+    var blocked = false;
+    for (var t = 6; t < 200 && !blocked; t += 4) {         // about 30 m ahead; further is no help
       var p = [start[0] + dx / len * t, start[1] + dy / len * t];
-      for (var k = 0; k < list.length; k++) if (insidePolygon(p, list[k].poly)) return { face: list[k].name };
+      for (var k = 0; k < ahead.length; k++) {
+        if (!insidePolygon(p, ahead[k].poly)) continue;
+        if (avoid.indexOf(ahead[k].name) < 0) return { face: ahead[k].name };
+        blocked = true;
+        break;
+      }
     }
     var mid = [(start[0] + next[0]) / 2, (start[1] + next[1]) / 2], best = null;
     list.forEach(function (q) {
@@ -479,7 +494,15 @@
     });
 
     // A frame of reference for the first step: which way to face.
-    var frame = merged.length && merged[0].kind !== 'indoor' && path.length > 1 ? frameOfReference(path[0], path[1], opt.leaving) : null;
+    // Never the same landmark twice in one step ("Face the Library ... then turn
+    // left towards the Library"): the frame avoids the places the step names.
+    var frame = null;
+    if (merged.length && merged[0].kind !== 'indoor' && path.length > 1) {
+      // (The place walked past may be the frame: the "past ..." words are dropped then.)
+      var used = [merged[0].to, opt.building, (merged[0].where || '').replace(/^(towards|into) (the )?/i, '')]
+        .filter(Boolean).map(function (n) { return n.replace(/^the /i, ''); });
+      frame = frameOfReference(path[0], path[1], opt.leaving, used);
+    }
     var framed = frame && (frame.face || frame.name);
     if (framed && merged[0].past === ' past ' + the(framed)) merged[0].past = '';
 
@@ -558,6 +581,22 @@
     var lead = svg.querySelector('.lead');
     var startMark = svg.querySelector('.start-mark');
     var endMark = svg.querySelector('.end-mark');
+    var startTag = document.createElement('span');
+    startTag.className = 'route-tag start';
+    startTag.textContent = 'Start';
+    var endTag = document.createElement('span');
+    endTag.className = 'route-tag end';
+    [startTag, endTag].forEach(function (tag) { tag.hidden = true; tag.setAttribute('aria-hidden', 'true'); o.layer.appendChild(tag); });
+
+    /** Put "Start" and "Destination" right beside their markers. */
+    function placeTags(a, b, live, name) {
+      function at(tag, xy) { tag.style.left = (xy[0] / plan.width * 100) + '%'; tag.style.top = (xy[1] / plan.height * 100) + '%'; tag.hidden = false; }
+      if (live) startTag.hidden = true; else at(startTag, a);
+      endTag.textContent = 'Destination';
+      endTag.title = txt(name);
+      endTag.classList.toggle('urgent', !!(active && active.urgent));
+      at(endTag, b);
+    }
 
     var active = null;      // { target, label, room, listing, place, urgent }
     var current = null;     // last computed route
@@ -579,7 +618,7 @@
     function say(html, mode) {
       o.bar.hidden = !html;
       o.bar.className = 'route-bar' + (mode ? ' ' + mode : '');
-      o.bar.innerHTML = html ? html + '<button type="button" class="route-clear" aria-label="Close directions">' + GSL.icons.CLOSE + '</button>' : '';
+      o.bar.innerHTML = html ? html + '<button type="button" class="route-clear" aria-label="Close directions">' + icon('CLOSE') + '</button>' : '';
     }
 
     // A short spoken summary when the route changes, instead of re-reading the
@@ -594,6 +633,7 @@
 
     function hideLine() {
       svg.style.display = 'none'; current = null;
+      startTag.hidden = endTag.hidden = true;
       if (o.onRoute) o.onRoute(null);
     }
 
@@ -918,27 +958,30 @@
 
       // Access, in one line that is always there (so the controls below don't jump).
       var access = r.note
-        ? '<span class="r-access ' + r.noteKind + '">' + (r.noteKind === 'ok' ? GSL.icons.CHECK : '') + esc(r.note) + '</span>'
+        ? '<span class="r-access ' + r.noteKind + '">' + (r.noteKind === 'ok' ? icon('CHECK') : '') + esc(r.note) + '</span>'
         : '<span class="r-access blank" aria-hidden="true">&nbsp;</span>';
       var inside = active.listing && active.room
         ? '<span class="r-in">' + esc(active.listing) + ': ' + esc(roomPhrase(active.room)) + '</span>' : '';
       var list = r.steps;
       var steps = list.length
-        ? '<details class="r-steps"' + (stepsOpen ? ' open' : '') + '><summary>Steps</summary><ol>' +
-          list.map(function (t) { return '<li>' + esc(t.text) + '</li>'; }).join('') + '</ol></details>' : '';
+        ? '<details class="r-steps"' + (stepsOpen ? ' open' : '') + '><summary>Steps (' + list.length + ')</summary><ol>' +
+          list.map(function (t) { return '<li>' + esc(t.text) + '</li>'; }).join('') + '</ol>' +
+          (routes.status === 'draft' ? '<p class="r-draft">' + esc(routes.note) + '</p>' : '') + '</details>' : '';
 
       var heading = active.nearest ? active.label + ': ' + r.destination : active.label;
       var sub = active.nearest && point ? 'in ' + places[point.parent].name : active.sub ? 'in ' + active.sub : '';
+      // One line: name (and building), distance and time.
       var body = r.arrived
-        ? '<span class="r-head"><b>You&rsquo;re at ' + esc(the(r.destination)) + '.</b></span>' + inside
-        : '<span class="r-head"><b>' + esc(heading) + '</b>' + (sub ? ' <small>' + esc(sub) + '</small>' : '') +
-          ' <span class="r-meta">' + r.total + ' m &middot; ' + r.minutes + ' min walk</span></span>' +
+        ? '<span class="r-head"><b class="r-name">You&rsquo;re at ' + esc(the(r.destination)) + '.</b></span>' + inside
+        : '<span class="r-head"><b class="r-name" title="' + esc(heading + (sub ? ' ' + sub : '')) + '">' + esc(heading) +
+          (sub ? ' <small>' + esc(sub) + '</small>' : '') + '</b>' +
+          '<span class="r-meta">' + r.total + ' m &middot; ' + r.minutes + ' min</span></span>' +
           access + inside + steps;
 
       say((rerouted ? '<span class="r-flag">Re-routed</span>' : '') + body + optionsRow(start.live) + detour +
-        '<span class="r-legend"><i class="lg-start"></i>Start <i class="lg-end"></i>Destination</span>' +
-        (start.farAway ? '<span class="r-draft">You&rsquo;re too far from the paths to start from here, so this starts from the place picked in From.</span>' : '') +
-        (routes.status === 'draft' ? '<span class="r-draft">' + esc(routes.note) + '</span>' : ''), active.urgent ? 'urgent' : '');
+        (start.farAway ? '<span class="r-draft">You&rsquo;re too far from the paths to start from here, so this starts from the place picked in From.</span>' : ''),
+        active.urgent ? 'urgent' : '');
+      placeTags(best.path[0], end, start.live, r.destination);
       // What to call it in a sentence: the listing when there is one ("the Bookshop in the Southern Student Services").
       var spoken = active.listing ? the(active.listing) + ' in ' + the(r.destination) : the(r.destination);
       announce(r.arrived ? 'You are at ' + spoken + '.'
@@ -966,7 +1009,7 @@
       var stepsBtn = stepFree && r.kind !== 'unmapped'
         ? '<span class="r-acts"><button type="button" class="r-act r-with-steps">Show the route with steps</button></span>' : '';
       say('<span class="r-head"><b>' + esc(active.label) + '</b></span>' +
-        '<span class="r-access no">' + GSL.icons.WARN + esc(r.text) + '</span>' + stepsBtn +
+        '<span class="r-access no">' + icon('WARN') + esc(r.text) + '</span>' + stepsBtn +
         optionsRow(!!(o.locator && o.locator.position())), 'warn');
       return { ok: false, kind: r.kind, text: r.text, stepFree: stepFree };
     }
@@ -1066,7 +1109,8 @@
       var r = routeFor(made);
       startPick = keepPick; stepFree = keepSF;
       return r.ok
-        ? { ok: true, metres: r.total, minutes: r.minutes, destination: r.destination, note: r.note, noteKind: r.noteKind, upstairs: r.upstairs }
+        ? { ok: true, metres: r.total, minutes: r.minutes, destination: r.destination, note: r.note, noteKind: r.noteKind, upstairs: r.upstairs,
+            arrived: r.arrived, steps: r.steps.map(function (t) { return t.text; }) }
         : { ok: false, kind: r.kind, text: r.text };
     }
 
