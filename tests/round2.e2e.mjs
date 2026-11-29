@@ -305,15 +305,11 @@ for (const width of [390, 1280]) {
   await page.context().close();
 }
 
-// 4c. Overlaps at 390 / 768 / 1280: Ask button, sheets, toolbar buttons, banner (and pins under the Ask button)
+// 4c. Overlaps at 390 / 768 / 1280: Ask button, sheets and toolbar buttons (and pins under the Ask button)
 for (const width of [390, 768, 1280]) {
   const page = await freshPage(width, width < 700 ? 844 : 900);
-  // Show the install banner (the longest text, iPhone's), as a browser offering install would.
-  const before = await page.evaluate(() => document.getElementById('canvas').getBoundingClientRect().top + scrollY);
-  await page.evaluate(() => { const h = document.getElementById('installHint'); h.innerHTML = '<span>Keep this map on your phone, working without signal: tap <b>Share</b>, then <b>Add to Home Screen</b>.</span><button type="button" class="hint-x">Not now</button>'; h.hidden = false; });
-  const after = await page.evaluate(() => document.getElementById('canvas').getBoundingClientRect().top + scrollY);
   const boxes = () => page.evaluate(() => {
-    const sel = { ask: '#chatLaunch', chat: '#chatPanel', route: '#routeBar', info: '#info', banner: '#installHint',
+    const sel = { ask: '#chatLaunch', chat: '#chatPanel', route: '#routeBar', info: '#info',
       locate: '#btnLocate', pinsBtn: '#btnLabels', browse: '#browseBtn', whole: '.whole-map', clinic: '#btnClinic', wc: '#btnWc' };
     const out = {};
     for (const [k, s] of Object.entries(sel)) {
@@ -344,15 +340,14 @@ for (const width of [390, 768, 1280]) {
   };
   const scenes = [];
   const rec = async (name) => { const b = await boxes(); scenes.push({ name, bad: overlapsOf(b.out), pins: b.pinsUnder }); };
-  await rec('load, banner showing');
+  await rec('load');
   await page.click('#btnWc'); await page.waitForTimeout(300); await rec('washrooms sheet');
   await page.click('#btnWc');
   await ask(page, 'from the Dome to the canteen'); await page.waitForTimeout(300); await rec('route answer');
   if (await page.locator('#chatPanel').isVisible()) await page.click('#chatPanel .chat-close');
   await page.waitForTimeout(300); await rec('route card');
-  for (const s of scenes) check(`${width}px · ${s.name}: no overlaps between Ask, sheets, toolbar and banner`, !s.bad.length, s.bad);
+  for (const s of scenes) check(`${width}px · ${s.name}: no overlaps between Ask, sheets and toolbar`, !s.bad.length, s.bad);
   check(`${width}px: the Ask button covers no pin on first load`, !scenes[0].pins.length, scenes[0].pins);
-  check(`${width}px: the banner doesn't push the map down`, Math.abs(after - before) < 1, { before, after });
   await page.context().close();
 }
 

@@ -153,17 +153,3 @@ body.info-open .route-bar{display:none}
 .route-bar .r-steps .r-draft{margin:6px 0 0; color:var(--muted)}
 .route-bar .r-steps ol{margin:4px 0 0; padding-left:20px; font-size:.88rem; color:var(--ink); max-height:26vh; overflow:auto}
 
-/* ---- install hint ---- */
-.topline{position:relative; min-height:54px; margin-bottom:11px}
-.topline .hint{margin-bottom:0}
-.install-hint{
-  position:absolute; inset:0; z-index:3; overflow:hidden;     /* the slot fits the longest banner: no scrollbar */
-  display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; margin:0; padding:6px 10px;
-  border-radius:9px; background:var(--surface); border:1px solid var(--line); font-size:.86rem; line-height:1.35;
-}
-@media (max-width:720px){ .topline{min-height:96px} }
-@media (max-width:359px){ .topline{min-height:114px} }
-.install-hint[hidden]{display:none}
-.install-hint span{flex:1 1 200px}
-.install-hint button{font:inherit; font-size:.86rem; min-height:36px; cursor:pointer; border-radius:99px; padding:4px 12px; border:1px solid #b9b2a3; background:#fff; color:var(--ink)}
-.install-hint .hint-go{background:var(--green); border-color:var(--green); color:#fff; font-weight:600}

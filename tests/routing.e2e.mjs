@@ -177,7 +177,7 @@ for (const [q, name] of [
 }
 
 // ---------------------------------------------------------------------------
-// 4. Small UI: the access note sits inside the card; the banner has no scrollbar
+// 4. Small UI: the access note sits inside the card
 const note = await page.evaluate(() => {
   GSL.app.router.clear();
   GSL.app.router.to({ svc: 'wc-main', parent: 'washroom-stores-block', label: 'Main Washroom' }, { from: 'services-block' });
@@ -189,24 +189,6 @@ const note = await page.evaluate(() => {
 });
 check('"There are steps at this entrance." is a note line inside the card, not over its header',
   /steps at this entrance/.test(note.text) && note.pos === 'static' && note.insideCard && !note.overHeader, note);
-
-for (const width of [320, 360, 390, 768, 1024, 1280]) {
-  const p2 = await browser.newPage({ viewport: { width, height: 844 } });
-  await p2.goto(`${BASE}/makola-campus-map.html`);
-  await p2.waitForFunction(() => window.GSL && GSL.app);
-  const sb = await p2.evaluate(() => {
-    const h = document.getElementById('installHint');
-    const texts = ['<span>Keep this map on your phone, working without signal: tap <b>Share</b>, then <b>Add to Home Screen</b>.</span>',
-      '<span>Install this map on your phone to use it without signal.</span><button type="button" class="hint-go">Install</button>'];
-    return texts.map((t) => {
-      h.innerHTML = t + '<button type="button" class="hint-x">Not now</button>';
-      h.hidden = false;
-      return { overflow: getComputedStyle(h).overflowY, scroll: h.scrollHeight > h.clientHeight + 1, sh: h.scrollHeight, ch: h.clientHeight };
-    });
-  });
-  check(`${width}px: the install banner has no scrollbar and its text fits`, sb.every((x) => x.overflow !== 'auto' && x.overflow !== 'scroll' && !x.scroll), sb);
-  await p2.close();
-}
 
 check('no page errors', !errors.length, errors);
 await browser.close();

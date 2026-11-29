@@ -15,7 +15,7 @@ Only the Makola page loads any of this; the other campus pages are unchanged.
   - *Ask by voice*: the microphone button in the assistant. The answer is read back. In Chrome the speech is turned into text by the browser maker's service, so it needs a connection and the assistant says so; typing always works.
   - *Read answers aloud*: the speaker button in the assistant's header (remembered per phone).
   - *Speak directions*: a tick box in the directions bar. Says the route when it starts, each turn as the walker reaches it (within 12 m), re-routes and arrival. Uses the phone's own voice, so it works offline.
-- **Offline**: once visited, the page, data and plan are cached by `sw.js`, and GPS needs no network. Phones are offered an install (Chrome) or told to use Add to Home Screen (iPhone). Safari deletes saved files after 7 days unless the page is added to the Home Screen.
+- **Offline**: once visited, the page, data and plan are cached by `sw.js`, and GPS needs no network. Safari deletes a site's saved files after 7 days without a visit.
 
 ## Files
 
@@ -30,7 +30,7 @@ Only the Makola page loads any of this; the other campus pages are unchanged.
 | `assets/js/chat.js` | The assistant |
 | `assets/js/voice.js` | Speaking and listening (browser built-ins) |
 | `assets/js/feedback.js` + `nginx/default.conf` | Logs unanswered questions |
-| `sw.js`, `manifest.webmanifest`, `assets/js/offline.js` | Offline and install |
+| `sw.js`, `manifest.webmanifest`, `assets/js/offline.js` | Offline (offline.js registers sw.js) |
 | `tools/` | Maintainer tools, **not deployed** |
 
 ## Keeping it right
