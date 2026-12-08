@@ -28,9 +28,10 @@
   /** Text as it should sound: units in words, no symbols read out. */
   function forSpeech(text) {
     return String(text)
-      .replace(/(\d+)\s?m\b/g, '$1 metres')
-      .replace(/(\d+)\s?min\b/g, '$1 minutes')
-      .replace(/\b1 (metre|minute)s\b/g, '1 $1')
+      .replace(/(\d+(?:\.\d+)?)\s?km\b/gi, '$1 kilometres')
+      .replace(/(\d+(?:\.\d+)?)\s?m(?![a-z])/gi, '$1 metres')
+      .replace(/(\d+)\s?mins?\b/gi, '$1 minutes')
+      .replace(/\b1 (metre|minute|kilometre)s\b/g, '1 $1')
       .replace(/&/g, ' and ')
       .replace(/[·•|]/g, ', ')
       .replace(/\s+/g, ' ')

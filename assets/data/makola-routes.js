@@ -21,6 +21,13 @@
  *           without stairs (the Disability Access Path into the library)
  *   indoor  true = a door reached from inside another building; never a start
  *   staffOnly  true = a door students don't use; routes never end there
+ *   noStairsFree  why there is no way in without stairs, said when one is asked for
+ *   endAt   what the last step walks to when it isn't the building's door ("the foot of the stairs")
+ *   arrive  a last step said after the walk ("Climb the stairs ...")
+ *   access  the one-line access note on the directions card for this door
+ *   accessOnly true = the accessible way in (the Disability Access Path): used for
+ *           routes with no stairs and for what the door serves, not as the
+ *           everyday entrance to the rest of the building
  *   rooms   listings (the part before the comma, e.g. 'Finance Unit') this
  *           door is the way in for. Such a door is used only for those
  *           listings; the rest of the building routes to its other doors.
@@ -34,9 +41,11 @@
  *   avoid    a link the school says is not for walking; kept in the data (with
  *            `why`) so it stays documented, but routes never use it
  *   needsSiteCheck  drawn from the plan where the plan is too tight to be sure
- *            (`site` says why); routes use it, but someone should walk it
+ *            (`site` says why); routes use it (outdoor paving is level, so it is
+ *            still free of stairs), but someone should walk it
  *   passage  a walkway through a building (its line may cross the outline)
  *   say      how the steps name a passage ("turn left into <say>")
+ *   along    how a step walking down that passage names it ("walk 15 m along <along>")
  *
  * Link lengths are measured in metres through the geo model, so routes are
  * real distances even though the drawing's scale varies across the plan.
@@ -63,7 +72,13 @@ window.GSL.campus.routes = {
     'exit':          { name: 'Pedestrian exit', xy: [790, 432], kind: 'junction' },
 
     // ---- library block, its ramp and the rear path
-    'lib-ramp':      { name: 'Library ramp entrance', xy: [835, 432], kind: 'door', place: 'library-block', serves: ['wc-west', 'disability-path'], step: 'ramp', stepFree: true, reaches: 'all' },
+    // The Library & Academic Block is entered from the FRONT (the plaza side) for everything
+    // (school, 2026-12-07). The one exception is the way in with no stairs: the Disability
+    // Access Path is entered from its BACK, the side of the square ramp block facing the
+    // Canteen, off the rear path. It is NOT entered from the library forecourt (ramp-s).
+    // accessOnly: ordinary routes don't send people in this way; it is used for routes
+    // with no stairs, and for what it serves (the West Wing Washroom, the path itself).
+    'lib-ramp':      { name: 'Library ramp entrance', xy: [830, 380], kind: 'door', place: 'library-block', serves: ['wc-west', 'disability-path'], step: 'ramp', stepFree: true, reaches: 'all', accessOnly: true },
     'ramp-s':        { name: 'Library forecourt', xy: [835, 462], kind: 'junction' },
     // Moved 4.5 units north (from y 380) so the rear path clears the top of the ramp structure.
     'rear-w':        { name: 'Rear path', xy: [800, 375.5], kind: 'junction' },
@@ -76,6 +91,18 @@ window.GSL.campus.routes = {
     'canteen-west':  { name: 'Canteen, west door', xy: [845, 300], kind: 'door', place: 'canteen', stepFree: false },
     'clinic-door':   { name: 'Campus Clinic', xy: [904, 380], kind: 'door', place: 'canteen', serves: ['clinic'], rooms: ['Campus Clinic'], stepFree: true },
     'wcmain-door':   { name: 'Main Washroom', xy: [1012, 380], kind: 'door', place: 'washroom-stores-block', serves: ['wc-main'], stepFree: false },
+    // Stores Unit and Procurement Unit (school, 2026-12-07): upper floor at the back of the Main
+    // Washroom & Stores Block. The way there is the small path between the Canteen and the block
+    // (the narrow strip between the two roofs on the plan), off the rear path, then a stairs up;
+    // upstairs the two units face each other. Where along the path the stairs start is not
+    // surveyed: the door is drawn about half-way up the strip.
+    'stores-path':   { name: 'Path between the Canteen and the Main Washroom & Stores Block', xy: [965, 380], kind: 'junction' },
+    'stores-stairs': { name: 'Stairs to the Stores and Procurement Units', xy: [966, 330], kind: 'door', place: 'washroom-stores-block',
+                       rooms: ['Procurement Unit', 'Stores Unit'], floor: 'upper', stepFree: false,
+                       noStairsFree: 'they are on the upper floor, reached by the stairs off the path beside the Canteen',
+                       endAt: 'the foot of the stairs',
+                       arrive: 'Climb the stairs to the upper floor. The Stores Unit and the Procurement Unit face each other at the top.',
+                       access: 'Upper floor: up the stairs off the path between the Canteen and the Main Washroom & Stores Block.' },
     // Walkway with stairs through the narrow section between the library's second
     // and third hexagonal sections, joining the plaza to the rear path (confirmed
     // by the school). The strip down the block's east side is NOT walkable.
@@ -83,6 +110,13 @@ window.GSL.campus.routes = {
     'gap-s':         { name: 'Library walkway, plaza end', xy: [997, 475], kind: 'junction' },
     // East Wing Washroom: ground floor, in the third hexagonal section (confirmed by the school).
     'wc-east-door':  { name: 'East Wing Washroom', xy: [1036, 471], kind: 'door', place: 'library-block', serves: ['wc-east'], stepFree: null },
+    // IT Office (DTI): first floor of the third hexagonal section. Its one door opens onto the
+    // walkway between the second and third sections. Routes reach it from the FRONT only (the
+    // plaza end of the walkway), never from the rear path (school, 2026-12-07). Up the stairs only:
+    // there is no lift or ramp (school, 2026-11-30). Where along the walkway the door sits is not
+    // surveyed: it is drawn half-way.
+    'dti-door':      { name: 'IT Office (DTI)', xy: [997, 428], kind: 'door', place: 'library-block', rooms: ['IT Office (DTI)'], stepFree: false,
+                       noStairsFree: 'it is on the first floor, up the stairs, and there is no lift or ramp' },
 
     // ---- plaza north of the pool
     'plaza-w':       { name: 'Plaza', xy: [880, 474], kind: 'junction' },
@@ -148,14 +182,20 @@ window.GSL.campus.routes = {
     // The walkway down the back of the Management Car Park (x ~660, via walk-n) is not for
     // walking: routes use the front path facing the Administration Block (svc-door, sw, w3, w2, w1, exit).
     ['mcp-s', 'planter-n'], ['walk-n', 'planter-n', { avoid: true, why: 'behind the Management Car Park: not for walking (school, 2026-11-29)' }], ['planter-n', 'mgmt'], ['planter-n', 'mcp'], ['planter-n', 'y2'],
-    ['y2', 'exit'], ['exit', 'ramp-s'], ['ramp-s', 'lib-ramp'], ['exit', 'rear-w'],
+    // The ramp is entered from its back, off the rear path (see lib-ramp), not from the forecourt.
+    ['y2', 'exit'], ['exit', 'ramp-s'], ['exit', 'rear-w'],
+    ['rear-w', 'lib-ramp'], ['lib-ramp', 'rear-ramp-e'],
     ['ramp-s', 'plaza-w'],
     // The old straight link rear-w > canteen-door cut across the top of the ramp structure (59% of its
     // length). The way round squeezes between the Canteen's corner (851,373) and the ramp's (854,378):
     // a gap of about 5 plan units, too tight to be sure from the plan, so it needs walking on site.
     ['rear-w', 'rear-ramp-e', { needsSiteCheck: true, site: 'passes about 2.5 units from both the Canteen corner and the ramp: confirm where people walk' }],
-    ['rear-ramp-e', 'canteen-door'], ['canteen-door', 'clinic-door'], ['clinic-door', 'gap-n'], ['gap-n', 'wcmain-door'],
-    ['gap-s', 'gap-n', { stairs: true, stepFree: false, passage: true, say: 'the walkway between the second and third sections of the Library & Academic Block' }],
+    ['rear-ramp-e', 'canteen-door'], ['canteen-door', 'clinic-door'], ['clinic-door', 'stores-path'], ['stores-path', 'gap-n'], ['gap-n', 'wcmain-door'],
+    // The small path between the Canteen and the Main Washroom & Stores Block (school, 2026-12-07).
+    ['stores-path', 'stores-stairs', { passage: true, say: 'the small path between the Canteen and the Main Washroom & Stores Block', along: 'the path',
+      needsSiteCheck: true, site: 'where along the path the stairs start is not surveyed' }],
+    ['gap-s', 'dti-door', { stairs: true, stepFree: false, passage: true, say: 'the walkway between the second and third sections of the Library & Academic Block' }],
+    ['dti-door', 'gap-n', { stairs: true, stepFree: false, passage: true, avoid: true, why: 'the back of the Library & Academic Block: routes to the IT Office (DTI) and the rest of the block go in from the front (school, 2026-12-07)' }],
     ['lib-ramp', 'admin-walkway', { indoor: true, passage: true, stepFree: true, say: 'the first-floor walkway to the Administration Block' }],
     ['plaza-w', 'lib-south'], ['lib-south', 'gap-s'], ['gap-s', 'plaza-m'], ['plaza-m', 'wc-east-door'], ['wc-east-door', 'plaza-e'],
     ['plaza-w', 'pool-w'], ['pool-w', 'admin-door'], ['admin-door', 'pool-s'], ['pool-s', 'fountain-view'],

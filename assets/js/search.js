@@ -178,11 +178,11 @@
       return rows;
     }
 
-    /** "Nearest washroom": one result that stands for every point of a service. */
+    /** "All washrooms": one result that stands for every point of a service. */
     function nearestRow(line) {
       var lead = servicePoints.filter(function (e) { return e.point.key === line.point; })[0] || servicePoints[0];
       return {
-        id: lead.point.parent, label: line.nearest, sub: 'closest to where you are', kind: 'service',
+        id: lead.point.parent, label: line.nearest, sub: 'every one on campus, with directions', kind: 'service',
         svc: { service: line.service, key: 'nearest:' + line.service, label: line.nearest }, score: 0
       };
     }

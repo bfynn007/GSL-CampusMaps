@@ -44,7 +44,7 @@ window.GSL.campus = {
 
   places: {
     'main-entrance': {
-      name: 'Main Entrance', near: 'Entrance Construction', pin: [575, 226],
+      name: 'Main Entrance', near: 'Refuse Collection Point', pin: [575, 226],
       open: true,
       shape: '547,194 593,184 616,221 597,244 542,244',
       desc: 'The main campus entrance on the Independence Avenue side. All visitors pass the security checkpoint here.',
@@ -52,19 +52,21 @@ window.GSL.campus = {
       also: ['Gate', 'Independence Avenue', 'Security', 'Checkpoint']
     },
 
-    'entrance-construction': {
-      name: 'Entrance Construction', near: 'Main Entrance', pin: [690, 106],
+    // Formerly drawn as "Entrance Construction"; the school says it is where all the
+    // campus rubbish goes (2026-12-07). Not a destination for students: no Directions.
+    'refuse-collection': {
+      name: 'Refuse Collection Point', near: 'Main Entrance', pin: [690, 106],
       shape: '674,44 730,78 720,116 687,131 649,100 650,75',
-      desc: 'A smaller ongoing construction site in the upper entrance corner. Access is restricted.',
-      restricted: true, hazard: true,
-      also: ['Brown roof', 'Building site']
+      desc: 'Where all the campus rubbish is collected, in the upper entrance corner. Not open to students.',
+      restricted: true,
+      also: ['Rubbish', 'Garbage', 'Waste', 'Refuse', 'Trash', 'Bins', 'Dump', 'Dumpsite', 'Brown roof']
     },
 
     'shaded-seating-area': {
       name: 'Shaded Seating Area', near: 'Main Entrance', pin: [672, 300],
       open: true,
       shape: '624,220 656,215 742,287 720,322 678,310 612,250',
-      desc: 'Trees and shaded seating close to the entrance, between the car park and the construction area.',
+      desc: 'Trees and shaded seating close to the entrance, between the car park and the Refuse Collection Point.',
       also: ['Trees', 'Benches', 'Rest area']
     },
 
@@ -98,8 +100,12 @@ window.GSL.campus = {
       hours: null,     // TODO: opening times not supplied yet
       name: 'Main Washroom & Stores Block', near: 'Canteen', pin: [1012, 330],
       shape: '974,268 1058,336 1050,374 971,374 972,312',
-      desc: 'Student washrooms on the ground floor, with the procurement and stores units on the upper floor.',
-      rooms: ['Main Washroom, ground floor', 'Procurement Unit, upper floor', 'Stores Unit, upper floor'],
+      // Stores & Procurement (school, 2026-12-07): upper floor, at the BACK of the block (behind the
+      // Main Washroom; from above the two share one roof). Reached only by the small path between
+      // the Canteen and this block, then a stairs up. Upstairs the Stores Unit and the Procurement
+      // Unit face each other. See the 'stores-stairs' door in makola-routes.js.
+      desc: 'Student washrooms on the ground floor. Behind them, on the upper floor, are the Stores Unit and the Procurement Unit, facing each other: take the small path between the Canteen and this block, then the stairs up.',
+      rooms: ['Main Washroom, ground floor', 'Procurement Unit, upper floor, at the back of the block, opposite the Stores Unit, up the stairs from the path between the Canteen and this block', 'Stores Unit, upper floor, at the back of the block, opposite the Procurement Unit, up the stairs from the path between the Canteen and this block'],
       also: ['Toilet', 'Restroom', 'WC', 'Procurement', 'Stores']
     },
 
@@ -112,11 +118,11 @@ window.GSL.campus = {
         'HOD Offices, ground floor',
         'East Wing Washroom, ground floor, in the third (east) hexagonal section',
         'Part One Classroom, first floor',
-        'IT Office (DTI), first floor',
+        'IT Office (DTI), first floor of the third hexagonal section (third from the left on the map), up the stairs from the walkway between the second and third sections',
         'General Legal Council (GLC), second floor',
         'Main Library, third floor',
         'Reading Room, third floor',
-        'West Wing Washroom, west end (left on the map) of the upper floors: stairs inside, or step-free from the Disability Access Path',
+        'West Wing Washroom, west end (left on the map) of the upper floors: stairs inside, or no stairs from the Disability Access Path',
         'Walkway to the Administration Block, first floor'
       ],
       also: ['Library', 'Reading room', 'HOD', 'GLC', 'DTI', 'IT office', 'Part one', 'Classroom']
@@ -126,8 +132,8 @@ window.GSL.campus = {
       name: 'Disability Access Path', near: 'Library & Academic Block', pin: [833, 438],
       open: true, structure: true,
       shape: '806,377 854,378 856,444 808,440',
-      desc: 'The step-free route into the Library & Academic Block. The first-floor walkway across to the Administration Block runs above it.',
-      also: ['Accessible entrance', 'Wheelchair', 'Ramp', 'Step-free', 'Walkway']
+      desc: 'The way into the Library & Academic Block with no stairs, entered from its back, the side facing the Canteen. The first-floor walkway across to the Administration Block runs above it.',
+      also: ['Accessible entrance', 'Wheelchair', 'Ramp', 'Step-free', 'No stairs', 'Walkway']
     },
 
     'administration-block': {
@@ -205,8 +211,9 @@ window.GSL.campus = {
    * Each line sends a phrase to a building (and, optionally, one listing in it
    * or a service point). Search tries these first, so "pay fees" lands on the
    * Finance Unit instead of needing to know the word "Finance".
-   * `nearest` on a service line adds a "closest to you" result that routes to
- * whichever point is nearest by walking distance.
+   * `nearest` on a service line adds one result standing for every point of
+ * that service: it opens the list of them all, with distances from where the
+ * route starts. The map has no GPS, so nothing says "near you".
  * Every target below comes from the places and services in this file; add
    * lines as real student questions come in. Nothing is invented here.
    */
@@ -233,14 +240,14 @@ window.GSL.campus = {
     { say: ['print', 'printing', 'photocopy'], place: 'services-block', room: 'Printing Press, north section (top on the map)' },
     { say: ['transport', 'bus', 'shuttle'], place: 'services-block', room: 'Transport Unit, middle section' },
     { say: ['works', 'maintenance', 'repair'], place: 'services-block', room: 'Works Department Office, south section (bottom on the map)' },
-    { say: ['procurement', 'purchasing'], place: 'washroom-stores-block', room: 'Procurement Unit, upper floor' },
-    { say: ['stores', 'store room'], place: 'washroom-stores-block', room: 'Stores Unit, upper floor' },
+    { say: ['procurement', 'purchasing'], place: 'washroom-stores-block', room: 'Procurement Unit, upper floor, at the back of the block, opposite the Stores Unit, up the stairs from the path between the Canteen and this block' },
+    { say: ['stores', 'store room', 'stores unit', 'stores and procurement'], place: 'washroom-stores-block', room: 'Stores Unit, upper floor, at the back of the block, opposite the Procurement Unit, up the stairs from the path between the Canteen and this block' },
     { say: ['security', 'gate', 'checkpoint', 'visitor'], place: 'main-entrance' },
     { say: ['ramp', 'wheelchair', 'step free', 'disabled access', 'lift'], place: 'disability-path' },
     { say: ['park', 'parking', 'car'], place: 'main-car-park' },
     { say: ['fountain', 'statue', 'landmark', 'scales of justice'], place: 'justice-fountain' },
     { say: ['clinic', 'nurse', 'doctor', 'sick', 'first aid', 'medical', 'hospital'], service: 'clinic', point: 'clinic' },
-    { say: ['toilet', 'washroom', 'restroom', 'wc', 'bathroom', 'loo'], service: 'washroom', point: 'wc-main', nearest: 'Nearest washroom' }
+    { say: ['toilet', 'washroom', 'restroom', 'wc', 'bathroom', 'loo'], service: 'washroom', point: 'wc-main', nearest: 'All washrooms' }
   ],
 
   /**

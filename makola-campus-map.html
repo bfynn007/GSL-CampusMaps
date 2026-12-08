@@ -14,7 +14,7 @@
 <link rel="stylesheet" href="assets/css/base.css">
 <link rel="stylesheet" href="assets/css/map.css">
 <link rel="stylesheet" href="assets/css/map-makola.css">
-<link rel="stylesheet" href="assets/css/locate.css">
+<link rel="stylesheet" href="assets/css/directions.css">
 <link rel="stylesheet" href="assets/css/chat.css">
 <script src="assets/js/icons.js" defer></script>
 <script src="assets/js/map-core.js" defer></script>
@@ -24,7 +24,6 @@
 <script src="assets/vendor/ngraph.path.min.js" defer></script>
 <script src="assets/js/makola.geo.js" defer></script>
 <script src="assets/js/search.js" defer></script>
-<script src="assets/js/locate.js" defer></script>
 <script src="assets/js/route.js" defer></script>
 <script src="assets/js/feedback.js" defer></script>
 <script src="assets/js/voice.js" defer></script>
@@ -70,13 +69,6 @@
       <span>Campuses</span>
     </a>
     <div class="title"><h1>Makola Campus Map</h1></div>
-
-    <button class="lbl-btn locate" id="btnLocate" type="button" aria-pressed="false" aria-label="My location" title="Show where you are on the map">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-        <circle cx="12" cy="12" r="3.2"/><circle cx="12" cy="12" r="7.4"/><path d="M12 2.5v2.6M12 18.9v2.6M2.5 12h2.6M18.9 12h2.6"/>
-      </svg>
-      <span class="label">My location</span>
-    </button>
 
     <button class="lbl-btn pins-btn" id="btnLabels" type="button" aria-pressed="true" aria-label="Map pins" title="Show or hide the map pins">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -167,7 +159,6 @@
          screens, below it on tablets; hidden altogether while nothing is open. -->
     <aside class="side" id="side" aria-label="Details and directions">
       <div class="notes">
-        <p class="loc-status" id="locStatus" role="status" aria-live="polite" hidden></p>
         <section class="route-bar" id="routeBar" aria-label="Directions" hidden></section>
       </div>
       <section class="chat-panel" id="chatPanel" role="dialog" aria-labelledby="chatTitle" hidden>

@@ -31,9 +31,9 @@ async function snapshot(page) {
     const box = (r) => r && { l: r.left, r: r.right, t: r.top, b: r.bottom };
     const onScreen = (b) => b && b.b > 0 && b.t < innerHeight;
     const named = {
-      ask: '#chatLaunch', locate: '#btnLocate', pinsBtn: '#btnLabels', browse: '#browseBtn',
+      ask: '#chatLaunch', pinsBtn: '#btnLabels', browse: '#browseBtn',
       clinic: '#btnClinic', wc: '#btnWc',
-      info: '#info', route: '#routeBar', chat: '#chatPanel', status: '#locStatus'
+      info: '#info', route: '#routeBar', chat: '#chatPanel'
     };
     const items = {};
     for (const [k, s] of Object.entries(named)) {
@@ -107,7 +107,7 @@ for (const height of [648, 900]) {
       }
       // Controls and (on tablet/desktop) the directions card must not sit on a pin. The place card and the
       // Clinic/Washrooms lists are pop-ups over the map by design (bottom sheets on phones): checked below.
-      const covering = Object.keys(s.items).filter((k) => k !== 'info' && (!phone || !['route', 'chat', 'status'].includes(k)));
+      const covering = Object.keys(s.items).filter((k) => k !== 'info' && (!phone || !['route', 'chat'].includes(k)));
       if (!phone || name === 'load') {
         s.pins.forEach((p) => covering.forEach((k) => { if (overlap(s.items[k], p) > 1) bad.push(`${k}×pin:${p.id}`); }));
       }

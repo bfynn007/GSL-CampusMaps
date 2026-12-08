@@ -190,7 +190,95 @@ const note = await page.evaluate(() => {
 check('"There are steps at this entrance." is a note line inside the card, not over its header',
   /steps at this entrance/.test(note.text) && note.pos === 'static' && note.insideCard && !note.overHeader, note);
 
+// 5. Library rooms: the IT Office (DTI) is on the first floor of the third hexagonal
+// section, its door on the walkway between the second and third; ordinary routes don't send people in by the Disability Access Path, and
+// there is no way up without stairs.
+const lib = await page.evaluate(() => {
+  const R = GSL.app.router, go = (room, sf) => {
+    R.clear();
+    const r = R.to({ place: 'library-block', room }, { from: 'main-entrance', stepFree: !!sf });
+    const out = { ok: !!(r && r.ok), door: R.current() && R.current().door, text: r && r.text };
+    R.setStepFree(false); return out;
+  };
+  return {
+    dti: go('IT Office (DTI), first floor of the third hexagonal section (third from the left on the map), up the stairs from the walkway between the second and third sections'),
+    dtiSf: go('IT Office (DTI), first floor of the third hexagonal section (third from the left on the map)', true),
+    glc: go('General Legal Council (GLC), second floor'),
+    libSf: go('Main Library, third floor', true)
+  };
+});
+check('IT Office (DTI): routed to its door on the walkway between the second and third sections', lib.dti.ok && lib.dti.door === 'dti-door', lib.dti);
+check('IT Office (DTI) with No stairs: says it is up the stairs with no lift or ramp, draws nothing', !lib.dtiSf.ok && /no lift or ramp/.test(lib.dtiSf.text || ''), lib.dtiSf);
+check('other library rooms: in by the plaza entrance, not the Disability Access Path', lib.glc.ok && lib.glc.door !== 'lib-ramp', lib.glc);
+check('library with No stairs: still in by the Disability Access Path', lib.libSf.ok && lib.libSf.door === 'lib-ramp', lib.libSf);
+
+// 6. Front only (school, 2026-12-07): every route into the Library & Academic Block goes in
+// from the front (the plaza side), even from behind it (the Canteen, the Main Washroom). The only
+// way in from the back is the no-stairs one: the ramp, entered from its side facing the Canteen.
+const front = await page.evaluate(() => {
+  const R = GSL.app.router, C = GSL.campus, bad = [];
+  const rooms = [undefined].concat(C.places['library-block'].rooms);
+  const froms = R.startChoices().map((s) => s.place);
+  for (const from of froms) for (const room of rooms) {
+    if (from === 'library-block') continue;
+    R.clear();
+    const r = R.to({ place: 'library-block', room }, { from });
+    const cur = R.current();
+    if (!r.ok || !cur) continue;
+    // gap-n is also the junction outside the Main Washroom; only its link up the rear walkway counts.
+    const i = cur.ids.indexOf('dti-door');
+    if ((i >= 0 && (cur.ids[i - 1] === 'gap-n' || cur.ids[i + 1] === 'gap-n')) || cur.door === 'lib-ramp') bad.push(`${from} -> ${room || 'library'}: ${cur.ids.join(' > ')}`);
+  }
+  // No stairs: into the ramp from its back, never across the forecourt (ramp-s) into it.
+  const sf = [];
+  for (const from of froms) {
+    if (from === 'library-block') continue;
+    R.clear(); R.setStepFree(true);
+    const r = R.to({ place: 'library-block', room: 'Main Library, third floor' }, { from });
+    const cur = R.current();
+    if (r.ok && cur) { const i = cur.ids.indexOf('lib-ramp'), prev = cur.ids[i - 1]; if (i > 0 && prev === 'ramp-s') sf.push(`${from}: ${cur.ids.join(' > ')}`); }
+    R.setStepFree(false);
+  }
+  R.clear();
+  return { bad, sf, rampLinks: C.routes.edges.filter((e) => (e[0] === 'lib-ramp' || e[1] === 'lib-ramp') && !(e[2] || {}).indoor).map((e) => e[0] === 'lib-ramp' ? e[1] : e[0]).sort() };
+});
+check('library and DTI routes go in from the front, never by the rear walkway or the ramp', !front.bad.length, front.bad);
+check('no-stairs routes enter the ramp from its back (facing the Canteen), not the forecourt', !front.sf.length && JSON.stringify(front.rampLinks) === JSON.stringify(['rear-ramp-e', 'rear-w']), front);
+
 check('no page errors', !errors.length, errors);
+// 6. Stores and Procurement (school, 2026-12-07): upper floor at the back of the Main Washroom &
+// Stores Block. Routes go along the small path between the Canteen and the block, end at the foot
+// of its stairs and say to climb them; upstairs the two units face each other.
+const stores = await page.evaluate(() => {
+  const R = GSL.app.router, P = GSL.campus.places['washroom-stores-block'];
+  const room = (name) => P.rooms.filter((r) => r.indexOf(name + ',') === 0)[0];
+  const go = (name, from, sf) => {
+    R.clear();
+    const r = R.to({ place: 'washroom-stores-block', room: room(name) }, { from, stepFree: !!sf });
+    const c = R.current();
+    return { ok: !!(r && r.ok), text: r && r.text, door: c && c.door, ids: c && c.ids, steps: r && r.steps, note: r && r.note };
+  };
+  const doorFor = (req) => { R.clear(); R.to(req, { from: 'main-entrance', stepFree: false }); return R.current() && R.current().door; };
+  const out = {
+    proc: go('Procurement Unit', 'main-entrance'), stor: go('Stores Unit', 'the-dome'), sf: go('Procurement Unit', 'main-entrance', true),
+    wc: doorFor({ svc: 'wc-main', parent: 'washroom-stores-block', label: 'Main Washroom' }), block: doorFor({ place: 'washroom-stores-block' })
+  };
+  R.clear();
+  return out;
+});
+for (const [k, r] of [['Procurement Unit (from the Main Entrance)', stores.proc], ['Stores Unit (from The Dome)', stores.stor]]) {
+  const all = (r.steps || []).join(' | ');
+  check(`${k}: ends at the stairs off the path between the Canteen and the block`,
+    r.ok && r.door === 'stores-stairs' && r.ids[r.ids.length - 2] === 'stores-path', r);
+  check(`${k}: steps turn into the small path, walk along it to the stairs, then climb them`,
+    /into the small path between the Canteen and the Main Washroom & Stores Block/.test(all) &&
+    /along the path to the foot of the stairs/.test(all) &&
+    /^Climb the stairs to the upper floor\. The Stores Unit and the Procurement Unit face each other/.test(r.steps[r.steps.length - 1]), r.steps);
+  check(`${k}: the card says it is upstairs, off the path`, /^Upper floor: up the stairs off the path/.test(r.note || ''), r.note);
+}
+check('Procurement with No stairs: no route, says why', !stores.sf.ok && /upper floor, reached by the stairs/.test(stores.sf.text || ''), stores.sf.text);
+check('the Main Washroom and the block itself still use the washroom door', stores.wc === 'wcmain-door' && stores.block === 'wcmain-door', { wc: stores.wc, block: stores.block });
+
 await browser.close();
 console.log(`\n${passes} passed, ${failures} failed`);
 process.exit(failures ? 1 : 0);

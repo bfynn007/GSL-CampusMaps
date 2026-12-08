@@ -174,9 +174,10 @@
   function pick(id, room, svc) {
     dropdown.close(false);
     if (svc) {
+      // "All washrooms": the sheet listing every one, with distances from where the route starts.
+      if (svc.key.indexOf('nearest:') === 0) { setService(svc.service, { sheet: true }); canvas.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); return; }
       if (activeService !== svc.service) setService(svc.service);
-      if (svc.key.indexOf('nearest:') === 0) router.to({ nearestOf: svc.service, label: svc.label });
-      else { zoomTo(SVC_POINTS[svc.key].pin); selectService(svc.key); }
+      zoomTo(SVC_POINTS[svc.key].pin); selectService(svc.key);
       canvas.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       return;
     }
@@ -190,10 +191,10 @@
   /*
    * The plan can be zoomed onto a place (picked from the list) or onto a route.
    * .layer is scaled and moved with one transform, so pins, footprints, the
-   * route line and the blue dot all stay on the plan; pins are counter-scaled
+   * and the route line all stay on the plan; pins are counter-scaled
    * in CSS (--z) so they keep their size. While zoomed the plan can be dragged,
-   * and closing a card, sheet or route goes back to the whole campus (as does a
-   * double-click on the map). Zoom stays between MIN_ZOOM and MAX_ZOOM, and the
+   * and "Whole map", closing a card, sheet or route, or a double-click on the
+   * map goes back to the whole campus. Zoom stays between MIN_ZOOM and MAX_ZOOM, and the
    * view is never panned off the campus (see campusInView).
    */
   var layer = canvas.querySelector('.layer');
@@ -211,6 +212,14 @@
   }
   measureLayout();
   window.addEventListener('resize', measureLayout);
+  // "Whole map": back to the whole campus after zooming in. Top-left of the control row.
+  var wholeBtn = document.createElement('button');
+  wholeBtn.type = 'button';
+  wholeBtn.className = 'whole-map';
+  wholeBtn.title = 'Show the whole campus';
+  wholeBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span>Whole map</span>';
+  mapTools.insertBefore(wholeBtn, mapTools.firstChild);
+
   // The campus outline in plan units, and points spread over it, for the pan limit below.
   var CAMPUS = (GSL.geo.outline || []).map(function (ll) { return GSL.geo.toPlan(ll[0], ll[1]); });
   var CAMPUS_SAMPLES = [];
@@ -261,7 +270,8 @@
 
   /** Move tx/ty the least distance towards the campus centre that shows enough of it. */
   function keepCampusInView() {
-    if (campusInView(view.s, view.tx, view.ty) >= 0.6) return;
+    var ENOUGH = 0.65;          // a little over the 60% promised, so rounding can't dip below it
+    if (campusInView(view.s, view.tx, view.ty) >= ENOUGH) return;
     var bl = layer.offsetLeft, bt = layer.offsetTop;
     var cx = CAMPUS_SAMPLES.reduce(function (a, p) { return a + p[0]; }, 0) / CAMPUS_SAMPLES.length;
     var cy = CAMPUS_SAMPLES.reduce(function (a, p) { return a + p[1]; }, 0) / CAMPUS_SAMPLES.length;
@@ -270,7 +280,7 @@
     var lo = 0, hi = 1, from = [view.tx, view.ty];
     for (var k = 0; k < 12; k++) {
       var mid = (lo + hi) / 2;
-      if (campusInView(view.s, from[0] + (goal[0] - from[0]) * mid, from[1] + (goal[1] - from[1]) * mid) >= 0.6) hi = mid; else lo = mid;
+      if (campusInView(view.s, from[0] + (goal[0] - from[0]) * mid, from[1] + (goal[1] - from[1]) * mid) >= ENOUGH) hi = mid; else lo = mid;
     }
     view.tx = from[0] + (goal[0] - from[0]) * hi;
     view.ty = from[1] + (goal[1] - from[1]) * hi;
@@ -295,6 +305,7 @@
     layer.style.transform = plain ? '' : 'translate(' + view.tx.toFixed(1) + 'px,' + view.ty.toFixed(1) + 'px) scale(' + s.toFixed(3) + ')';
     layer.style.setProperty('--z', s.toFixed(3));
     canvas.classList.toggle('zoomed', s > 1);
+    wholeBtn.classList.toggle('zoomed', s !== 1 || !!view.tx || !!view.ty);
     if (!animate) placeInfo();
   }
 
@@ -369,6 +380,7 @@
 
   function resetView() { view.s = 1; view.fit = false; applyView(true); }
 
+  wholeBtn.addEventListener('click', function (event) { event.stopPropagation(); resetView(); });
   // A double-click (or double-tap) on the map, not on a pin, goes back to the whole campus.
   canvas.addEventListener('dblclick', function (event) {
     if (event.target.closest('.pin')) return;
@@ -392,6 +404,8 @@
   });
   canvas.addEventListener('pointermove', function (event) {
     if (!drag || event.pointerId !== drag.id) return;
+    // A release outside the window never reaches the page: a move with no button held ends the drag.
+    if (event.pointerType === 'mouse' && !event.buttons) { drag = null; return; }
     var dx = event.clientX - drag.x, dy = event.clientY - drag.y;
     if (!dragged && Math.hypot(dx, dy) < 6) return;
     if (!dragged) { dragged = true; view.fit = false; try { canvas.setPointerCapture(drag.id); } catch (e) { /* already released */ } }
@@ -436,7 +450,7 @@
       var list = [];
       if (!svcpins.hidden) list = list.concat([].slice.call(svcpins.querySelectorAll('.pin')));
       if (!pins.classList.contains('dim')) list = list.concat([].slice.call(pins.querySelectorAll('.pin')));
-      list.forEach(function (p) { p.classList.remove('chip-below', 'chip-hidden'); });
+      list.forEach(function (p) { p.classList.remove('chip-below', 'chip-left', 'chip-right', 'chip-hidden'); });
       canvas.classList.add('measuring');      // pins hold still while their names are measured
       list.sort(function (a, b) { return b.classList.contains('on') - a.classList.contains('on'); });
       // Every visible arrow is taken space too: a name must not cover another pin.
@@ -452,14 +466,22 @@
         return r.width && r.height ? { l: r.left - 2, r: r.right + 2, t: r.top - 2, b: r.bottom + 2 } : null;
       }
       function hits(r, p) { return kept.some(function (k) { return k.p !== p && r.l < k.r && r.r > k.l && r.t < k.b && r.b > k.t; }); }
+      // A name cut off by the map's edge (the Refuse Collection Point sits right at the top) is moved too.
+      var edge = canvas.getBoundingClientRect();
+      function cut(r) { return r.t < edge.top || r.b > edge.bottom || r.l < edge.left || r.r > edge.right; }
+      // Above the pin, else below it, else beside it (left, then right): the first that is clear.
+      var SPOTS = ['chip-below', 'chip-left', 'chip-right'];
       list.forEach(function (p) {
         var r = box(p);
         if (!r) return;
-        if (!hits(r, p)) { kept.push(r); return; }
-        p.classList.add('chip-below');
-        r = box(p);
-        if (r && !hits(r, p)) { kept.push(r); return; }
-        p.classList.remove('chip-below');
+        if (!hits(r, p) && !cut(r)) { kept.push(r); return; }
+        for (var i = 0; i < SPOTS.length; i++) {
+          p.classList.add(SPOTS[i]);
+          var alt = box(p);
+          if (alt && !hits(alt, p) && !cut(alt)) { kept.push(alt); return; }
+          p.classList.remove(SPOTS[i]);
+        }
+        if (!hits(r, p)) { kept.push(r); return; }      // nowhere better: keep it above, even if cut off
         p.classList.add('chip-hidden');
       });
       canvas.classList.remove('measuring');
@@ -478,8 +500,8 @@
    * the place card. On narrow screens the assistant shrinks to a one-line bar
    * when a route is drawn, so the answer and the route can be seen together.
    */
-  var WIDE = '(min-width:1180px)';
-  function wide() { return window.matchMedia(WIDE).matches; }
+  /** True when the assistant is docked in the page rather than floating over it (it floats in this layout). */
+  function wide() { return getComputedStyle(document.getElementById('chatPanel')).position !== 'fixed'; }
   var infoRelease = null;
 
   function showInfo(first) {
@@ -694,14 +716,14 @@
         '<button type="button" class="dir-btn" data-svc-go="' + esc(p.key) + '">' + DIR_ICON + 'Directions</button>';
     } else {
       var rank = router.rankService(key);
-      var from = rank.live ? 'from where you are' : 'from ' + (/^the /i.test(rank.from) ? rank.from : 'the ' + rank.from);
+      var from = 'from ' + (/^the /i.test(rank.from) ? rank.from : 'the ' + rank.from);
       body = '<h2 id="info-title">' + esc(service.name) + ' (' + service.points.length + ')</h2>' +
-        '<p class="desc">Distances ' + esc(from) + (rank.stepFree ? ' (Step-free on)' : '') + '.</p>' +
+        '<p class="desc">Distances ' + esc(from) + (rank.stepFree ? ' (No stairs on)' : '') + '.</p>' +
         '<ul class="svc-list">' + rank.items.map(function (x) {
           var top = x.point.name === rank.recommended;
           return '<li>' + '<div><b>' + esc(x.point.name) + '</b>' + (top ? ' <span class="chat-tag">' + esc(rank.label) + '</span>' : '') +
             '<small>' + (x.ok ? (x.metres ? x.metres + ' m' : 'in the same building') + (x.note ? ' &middot; ' + esc(x.note) : '')
-              : (rank.stepFree ? 'No confirmed step-free route' : 'No route mapped')) + '</small></div>' +
+              : (rank.stepFree ? 'No route confirmed free of stairs' : 'No route mapped')) + '</small></div>' +
             '<button type="button" class="dir-btn small" data-svc-go="' + esc(x.point.key) + '" aria-label="Directions to the ' + esc(x.point.name) + '">' + DIR_ICON + 'Directions</button></li>';
         }).join('') + '</ul>';
     }
@@ -763,9 +785,9 @@
     if (!router) return '';
     var m = router.measure(request);
     var from = router.start();
-    var fromText = from.live ? 'from where you are' : 'from ' + (/^the /i.test(from.name) ? from.name : 'the ' + from.name);
+    var fromText = 'from ' + (/^the /i.test(from.name) ? from.name : 'the ' + from.name);
     if (!m.ok) return '<p class="where"><b>How to get there</b>' + esc(m.text) + '</p>';
-    if (m.arrived || !m.steps.length) return '<p class="where"><b>How to get there</b>You&rsquo;re already there.</p>';
+    if (m.arrived || !m.steps.length) return '<p class="where"><b>How to get there</b>Your route starts here (From: ' + esc(from.name) + ').</p>';
     return '<div class="where"><b>How to get there ' + esc(fromText) + ' (' + m.metres + ' m)</b><ol>' +
       m.steps.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') + '</ol></div>';
   }
@@ -806,7 +828,7 @@
 
   window.addEventListener('resize', placeInfo);
 
-  // ---- live location (blue dot) ---------------------------------------------
+  // ---- directions -----------------------------------------------------------
 
   var routeBar = document.getElementById('routeBar');
   routeBar.tabIndex = -1;               // focus lands here after Directions
@@ -817,15 +839,12 @@
   }).observe(routeBar, { attributes: true, attributeFilter: ['hidden'] });
 
   /** The side area shows only while it has something in it (no blank column). */
-  var locStatusEl = document.getElementById('locStatus');
   function sideState() {
     var b = document.body.classList;
-    b.toggle('status-open', !locStatusEl.hidden);
-    var empty = !(b.contains('route-open') || b.contains('chat-open') || b.contains('chat-bar') || b.contains('status-open'));
+    var empty = !(b.contains('route-open') || b.contains('chat-open') || b.contains('chat-bar'));
     if (empty !== b.contains('side-empty')) b.toggle('side-empty', empty);
   }
   new MutationObserver(sideState).observe(document.body, { attributes: true, attributeFilter: ['class'] });
-  new MutationObserver(sideState).observe(locStatusEl, { attributes: true, attributeFilter: ['hidden'] });
   sideState();
   // The map changes width when the side panel opens or closes: keep the view and names in step.
   if (window.ResizeObserver) {
@@ -848,19 +867,8 @@
     if (over > 0) window.scrollBy({ top: Math.min(over, r.top - 70), behavior: 'auto' });
   }
 
-  // The location line sits above the card on phones: when it appears, keep the card in view.
-  new MutationObserver(function () { revealRoute(); })
-    .observe(document.getElementById('locStatus'), { attributes: true, attributeFilter: ['hidden'], childList: true });
-
-  var router;     // set just below; onFix only runs after a real fix arrives
-  var locator = GSL.locate.init({
-    layer: layer,
-    button: document.getElementById('btnLocate'),
-    status: document.getElementById('locStatus'),
-    onFix: function () { router.update(); }
-  });
-  router = GSL.route.init({
-    layer: layer, bar: document.getElementById('routeBar'), locator: locator,
+  var router = GSL.route.init({
+    layer: layer, bar: document.getElementById('routeBar'),
     // A new route: close the place card, show all of the route, keep its card in view.
     onRoute: function (points) {
       if (!points) return;
@@ -875,7 +883,7 @@
   // ---- campus assistant (answers only from the campus data) -------------------
 
   chat = GSL.chat.init({
-    finder: finder, router: router, locator: locator,
+    finder: finder, router: router,
     launcher: document.getElementById('chatLaunch'),
     panel: document.getElementById('chatPanel'),
     show: function (row) {
@@ -893,7 +901,7 @@
   });
 
   // Handles for the browser tests (tests/) and for checking routes in the console.
-  GSL.app = { router: router, finder: finder, chat: chat, locator: locator, view: { zoomTo: zoomTo, fitTo: fitTo, reset: resetView, state: function () { return view; } } };
+  GSL.app = { router: router, finder: finder, chat: chat, view: { zoomTo: zoomTo, fitTo: fitTo, reset: resetView, state: function () { return view; } } };
 
   map.pauseWhenOffscreen(canvas);
   renderList();

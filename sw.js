@@ -1,8 +1,8 @@
 /**
  * sw.js — makes the Makola map work with no signal.
  *
- * GPS needs no network, and every file the page uses is local, so once these
- * files are cached the whole map, search and directions work offline.
+ * Every file the page uses is local, so once these files are cached the whole
+ * map, search and directions work offline.
  *
  * Code, styles and data are fetched from the network first (cache only when
  * offline), so a phone never mixes files from two releases. Images are cache-first.
@@ -14,7 +14,7 @@
  */
 'use strict';
 
-var VERSION = 'gsl-map-v30';
+var VERSION = 'gsl-map-v36';
 
 var PRECACHE = [
   './makola-campus-map.html',
@@ -22,13 +22,12 @@ var PRECACHE = [
   './assets/css/base.css',
   './assets/css/map.css',
   './assets/css/map-makola.css',
-  './assets/css/locate.css',
+  './assets/css/directions.css',
   './assets/css/chat.css',
   './assets/js/icons.js',
   './assets/js/map-core.js',
   './assets/js/makola.geo.js',
   './assets/js/search.js',
-  './assets/js/locate.js',
   './assets/js/route.js',
   './assets/js/offline.js',
   './assets/js/feedback.js',

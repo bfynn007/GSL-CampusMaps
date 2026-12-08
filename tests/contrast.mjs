@@ -49,7 +49,7 @@ if ((process.argv[1] || '').endsWith('contrast.mjs')) {
   await p.fill('#chatPanel input', 'nearest washroom'); await p.press('#chatPanel input', 'Enter'); await p.click('#chatPanel .chat-peek').catch(() => {}); await add();
   await p.click('#chatPanel .chat-close'); await add();
   await p.click('#browseBtn'); await add(); await p.keyboard.press('Escape');
-  await p.locator('.pin[data-id="entrance-construction"]').click({ force: true }); await add();
+  await p.locator('.pin[data-id="refuse-collection"]').click({ force: true }); await add();
   console.log([...all].join('\n') || 'none');
   await b.close();
 }

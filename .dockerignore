@@ -8,5 +8,6 @@ README.md
 *.tmp
 *.bak
 .env*
+tests/
 Caddyfile
 compose.yaml

@@ -9,6 +9,8 @@ Static HTML, CSS and JavaScript. No build step, no dependencies, no backend.
 ## Project documentation
 
 - [Project brief](docs/project-brief.md)
+- [Software requirements specification](docs/software-requirements-specification.md)
+- [Campus chatbot implementation guide](docs/chatbot-implementation.md)
 
 ## Status
 

@@ -8,10 +8,12 @@
    ========================================================================== */
 
 /* ---------- the plan ----------
-   The source plan carries a wide empty margin; .layer crops to the campus
-   itself while keeping every coordinate in the original 1512 x 1036 space. */
-.canvas{aspect-ratio:855/990}
-.layer{position:absolute; left:-34.50%; top:-1.01%; width:176.84%; height:104.65%}
+   The source plan carries a wide empty margin; .layer crops it to a square
+   around the campus (plan x 227-1217, y 10-1000), the same size and shape as
+   the other campus maps, while keeping every coordinate in the original
+   1512 x 1036 space. */
+.canvas{aspect-ratio:1/1}
+.layer{position:absolute; left:-22.98%; top:-1.01%; width:152.73%; height:104.65%}
 .layer img{display:block; width:100%; height:auto; filter:saturate(.84) contrast(1.03)}
 .layer svg.shapes{position:absolute; inset:0; width:100%; height:100%}
 
@@ -22,23 +24,10 @@
 .layer .pin{transform-origin:50% 100%; transform:translate(-50%,-100%) scale(calc(1 / var(--z, 1)))}
 .canvas.zoomed{touch-action:none; cursor:grab}
 /* ---------- page layout ----------
-   The map takes the full width it is given (the page scrolls; it is not
-   squeezed to fit one screen height).
-   - phones: full width, details as bottom sheets
-   - 721-1179 px: one column up to 960 px; details, directions and lists below the map
-   - 1180 px and wider: the map in a large left column (up to about 1000 px), and
-     a sticky side panel (340-420 px) for details, directions, lists and the assistant
-   The side area is hidden altogether while nothing is open (no blank column):
-   on wide screens the map is then centred in a single column. */
-.campus-makola{--wrap:900px}
-@media(min-width:721px){ .campus-makola{--wrap:960px} }
-@media(min-width:1180px){
-  .campus-makola{--wrap:1480px}
-  .map-layout{display:grid; grid-template-columns:minmax(0, 1fr) clamp(340px, 28vw, 420px); gap:0 22px; align-items:start}
-  .map-layout > .hint{grid-column:1 / -1}
-  /* Nothing open: one centred column for the map. */
-  body.side-empty .map-layout{grid-template-columns:minmax(0, 1000px); justify-content:center}
-}
+   The same page width and map size as the other campus maps (the shared
+   900 px column, a square map). Place details pop up beside their pin
+   (bottom sheets on phones); directions and the location status sit below the
+   map, and that area is hidden altogether while nothing is in it. */
 
 /* The side area: details, directions, lists and the assistant. */
 .side{display:flex; flex-direction:column; gap:10px; margin-top:12px}
@@ -49,12 +38,6 @@ body.side-empty .side{display:none}
   .info{max-height:min(calc(100% - 20px), calc(100vh - var(--header-h, 72px) - 96px))}
   .side .notes{margin:0}
   .side .route-bar{max-height:none}
-}
-@media(min-width:1180px){
-  .side{
-    position:sticky; top:calc(var(--header-h, 72px) + 12px); margin-top:0;
-    max-height:calc(100vh - var(--header-h, 72px) - 24px); overflow:auto; overscroll-behavior:contain; padding:0 2px 4px;
-  }
 }
 
 /* ---------- the row of map controls above the plan ----------
@@ -68,6 +51,21 @@ body.side-empty .side{display:none}
   .map-tools .svc-bar{flex:0 0 auto}
   .map-tools .svc-btn{flex:0 0 auto}
   .map-tools .chat-launch{position:static; margin-left:auto; min-height:44px; padding:8px 16px; box-shadow:var(--shadow-md)}
+}
+.whole-map{
+  position:relative; z-index:20; flex:none;
+  display:inline-flex; align-items:center; gap:7px; min-height:44px; min-width:44px; padding:8px 14px;
+  font:inherit; font-size:13px; font-weight:650; color:var(--green-700); white-space:nowrap;
+  background:var(--surface); border:1.5px solid var(--line); border-radius:99px;
+  box-shadow:var(--shadow-md); cursor:pointer;
+}
+.whole-map.zoomed{background:var(--green); color:#fffdf7; border-color:var(--green-700)}
+.whole-map:hover{border-color:rgba(26,97,82,.55)}
+.whole-map svg{width:18px; height:18px; flex:none}
+/* Small phones: the icon only (the words stay as its name for screen readers), so the row fits. */
+@media(max-width:480px){
+  .whole-map{padding:0; width:44px; justify-content:center}
+  .whole-map span{position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap}
 }
 .svc-btn{white-space:nowrap}
 @media(prefers-reduced-motion:reduce){ .layer.glide{transition:none} }
@@ -170,7 +168,6 @@ body.side-empty .side{display:none}
 .pin.tone-hazard .arrow .body,.pin.tone-hazard:hover .arrow .body,.pin.tone-hazard.hot .arrow .body,.pin.tone-hazard.on .arrow .body{fill:url(#gradGold)}
 .pin.tone-hazard .chip{color:#5c3a00}
 .pin.tone-hazard:hover .chip,.pin.tone-hazard:focus-visible .chip,.pin.tone-hazard.hot .chip,.pin.tone-hazard.on .chip{background:#8a5f1c; border-color:#5c3a00; color:#fff}
-.shape.on[data-id="entrance-construction"]{fill:rgba(210,148,51,.35); stroke:#b7791f}
 .pin.tone-red  .ring{border-color:#b3352d}
 .pin.tone-blue .ring{border-color:#2b6b96}
 

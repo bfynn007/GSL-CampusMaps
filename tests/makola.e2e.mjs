@@ -125,12 +125,12 @@ async function ask(page, text) {
             if (meta && !meta.textContent.startsWith(r.metres + ' m')) out.cardBad.push([s.name, JSON.stringify(d), meta.textContent, r.metres]);
             if (sf) {
               const line = document.querySelector('.route-line');
-              if (!R.current().stepFree || !/Step-free route/.test(bar.textContent) || line.style.display === 'none') out.sfBad.push(['ok-but', s.name, JSON.stringify(d)]);
+              if (!R.current().stepFree || !/Route with no stairs/.test(bar.textContent) || line.style.display === 'none') out.sfBad.push(['ok-but', s.name, JSON.stringify(d)]);
               else out.sfOk++;
             }
           } else if (sf && ['steps', 'unknown', 'no-exit'].includes(r.kind)) {
             const line = document.querySelector('.route-line');
-            if (!/No (confirmed )?step-free route/.test(bar.textContent) || line.style.display !== 'none') out.sfBad.push(['no-but', s.name, JSON.stringify(d), bar.textContent.slice(0, 80)]);
+            if (!/No route (confirmed free of stairs|without stairs)/.test(bar.textContent) || line.style.display !== 'none') out.sfBad.push(['no-but', s.name, JSON.stringify(d), bar.textContent.slice(0, 80)]);
             else out.sfNo++;
           }
         }
@@ -145,11 +145,11 @@ async function ask(page, text) {
 
   // Step-free through the assistant: the library is reachable by the ramp; the Main Washroom is not.
   const a = await ask(page, 'wheelchair route from the main entrance to the library');
-  check('wheelchair → library: step-free route via the Disability Access Path', /Step-free route/.test(a.text) &&
+  check('wheelchair → library: step-free route via the Disability Access Path', /Route with no stairs/.test(a.text) &&
     await page.evaluate(() => /Disability Access Path/.test(document.getElementById('routeBar').textContent)), a.text);
   await page.evaluate(() => GSL.app.router.clear());
   const b = await ask(page, 'I use a wheelchair, take me to the procurement unit');
-  check('wheelchair → procurement: says there is no step-free route, draws nothing', /no (confirmed )?step-free route/i.test(b.text) &&
+  check('wheelchair → procurement: says there is no step-free route, draws nothing', /no route (confirmed free of stairs|without stairs)/i.test(b.text) &&
     await page.evaluate(() => document.querySelector('.route-line').style.display === 'none'), b.text);
   await page.context().close();
 }
@@ -172,7 +172,7 @@ async function ask(page, text) {
 // 6. Layout: no two sheets overlap, the Ask button never sits on a sheet, no sideways scroll
 async function boxes(page) {
   return page.evaluate(() => {
-    const pick = { chat: '#chatPanel', route: '#routeBar', info: '#info', ask: '#chatLaunch', status: '#locStatus' };
+    const pick = { chat: '#chatPanel', route: '#routeBar', info: '#info', ask: '#chatLaunch' };
     const out = {};
     for (const [k, sel] of Object.entries(pick)) {
       const el = document.querySelector(sel);
@@ -215,8 +215,6 @@ for (const width of [360, 390, 768, 1280]) {
   await page.click('#chatLaunch').catch(() => {});
   await record('assistant opened from place card');
   await page.keyboard.press('Escape');
-  await page.click('#btnLocate').catch(() => {});
-  await record('location status');
   for (const s of scenes) {
     check(`${width}px · ${s.name}: no overlap, no sideways scroll`, !s.bad.length && !s.wide, { overlap: s.bad, sideways: s.wide, visible: s.seen });
   }
@@ -257,12 +255,12 @@ for (const width of [360, 390, 768, 1280]) {
 
   await page.evaluate(() => GSL.app.view.reset());
   await page.waitForTimeout(450);
-  const hzPin = page.locator('.pin[data-id="entrance-construction"]');
+  const hzPin = page.locator('.pin[data-id="refuse-collection"]');
   const hzBox = await hzPin.boundingBox();
   await page.mouse.move(2, 2);          // no hover label left over a neighbouring pin
   await hzPin.click({ force: true, position: { x: hzBox.width / 2, y: 8 } });   // the top of its arrow: the car park pin overlaps the bottom at phone scale
-  const hz = await page.evaluate(() => ({ dir: !!document.querySelector('#info .dir-btn'), warn: !!document.querySelector('#info .fact.hazard') }));
-  check('Entrance Construction is a warning with no Directions button', !hz.dir && hz.warn, hz);
+  const hz = await page.evaluate(() => ({ dir: !!document.querySelector('#info .dir-btn'), warn: !!document.querySelector('#info .fact.warn'), name: document.querySelector('#info') && document.querySelector('#info').innerText }));
+  check('Refuse Collection Point: no student access, no Directions button', !hz.dir && hz.warn && /Refuse Collection Point/.test(hz.name), hz);
   await page.keyboard.press('Escape');
 
   const r = await ask(page, 'take me to the restricted access building');
@@ -337,36 +335,37 @@ for (const width of [360, 390, 768, 1280]) {
   await page.context().close();
 }
 
-// My location feedback (fake fix off campus, and a blocked permission)
+// No GPS (school, 2026-12-07): the campus is too small for phone GPS, so the map never asks for it.
 {
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, geolocation: { latitude: 5.5466725, longitude: -0.2057953, accuracy: 5 }, permissions: ['geolocation'] });
   const page = await context.newPage();
-  await page.goto(URL + '?fake=5.60,-0.10,10');
+  await page.addInitScript(() => {
+    window.__geoCalls = 0;
+    const g = navigator.geolocation;
+    for (const k of ['getCurrentPosition', 'watchPosition']) { const f = g[k].bind(g); g[k] = (...a) => { window.__geoCalls++; return f(...a); }; }
+  });
+  await page.goto(URL);
   await page.waitForFunction(() => window.GSL && GSL.app);
-  await page.click('#btnLocate');
-  const off = await page.evaluate(() => ({ text: document.getElementById('locStatus').textContent, cls: document.getElementById('btnLocate').className }));
-  check('My location: "You\'re not on campus"', /not on campus/i.test(off.text) && /trouble/.test(off.cls), off);
+  await page.evaluate(() => GSL.app.router.to({ place: 'canteen' }));
+  const st = await page.evaluate(() => ({
+    button: !!document.getElementById('btnLocate'), status: !!document.getElementById('locStatus'), locate: !!GSL.locate,
+    calls: window.__geoCalls, from: !!document.querySelector('#routeBar .r-from-pick'),
+    dashes: getComputedStyle(document.querySelector('.route-line .path')).animationName
+  }));
+  check('no My location button, no location status line, no locate module', !st.button && !st.status && !st.locate, st);
+  check('the page never asks the browser for a position', st.calls === 0, st);
+  check('directions still start from the From picker, with the flowing dashed line', st.from && st.dashes === 'route-flow', st);
+  const r = await ask(page, 'where am i');
+  check('"where am I" explains the map does not use GPS and how to set the start', /doesn.t use your phone.s location/i.test(r.text) && /I.m at the Canteen/.test(r.text), r.text.slice(0, 200));
+  // Nothing suggests the map knows where the student is: no "nearest", "closest to you" or "Where am I?" prompts.
+  const words = await page.evaluate(() => {
+    const chat = document.getElementById('chatPanel').innerText;
+    const rows = GSL.app.finder.query('toilet');
+    return { chat, rows: rows && rows.slice(0, 3).map((x) => x.label + ' / ' + (x.sub || '')) };
+  });
+  check('assistant greeting and chips never say "nearest", "closest" or "Where am I?"', !/nearest|closest|where am i\?/i.test(words.chat), words.chat.slice(0, 400));
+  check('search "toilet": "All washrooms", not "closest to where you are"', words.rows.some((x) => /^All washrooms/.test(x)) && !words.rows.some((x) => /closest|nearest/i.test(x)), words.rows);
   await context.close();
-
-  const c2 = await browser.newContext({ viewport: { width: 390, height: 844 } });   // no geolocation permission granted
-  const p2 = await c2.newPage();
-  await p2.goto(URL);
-  await p2.waitForFunction(() => window.GSL && GSL.app);
-  await p2.click('#btnLocate');
-  await p2.waitForFunction(() => /blocked|Finding/i.test(document.getElementById('locStatus').textContent), null, { timeout: 5000 }).catch(() => {});
-  const st = await p2.evaluate(() => document.getElementById('locStatus').textContent);
-  check('My location: shows a loading or "Permission blocked" state', /Finding you|Permission blocked/.test(st), st);
-  await c2.close();
-
-  const c3 = await browser.newContext({ viewport: { width: 390, height: 844 }, geolocation: { latitude: 5.5466725, longitude: -0.2057953, accuracy: 5 }, permissions: ['geolocation'] });
-  const p3 = await c3.newPage();
-  await p3.goto(URL);
-  await p3.waitForFunction(() => window.GSL && GSL.app);
-  await p3.click('#btnLocate');
-  await p3.waitForFunction(() => /Location on/.test(document.getElementById('locStatus').textContent), null, { timeout: 8000 }).catch(() => {});
-  const ok = await p3.evaluate(() => document.getElementById('locStatus').textContent);
-  check('My location: success state ("Location on: …")', /Location on/.test(ok), ok);
-  await c3.close();
 }
 
 await browser.close();

@@ -103,13 +103,13 @@ const fromOnCard = (page) => page.evaluate(() => { const s = document.querySelec
   const page = await freshPage(1280, 900);
   const r = await ask(page, 'from the library to the canteen in a wheelchair');
   const card = await page.evaluate(() => ({ text: document.getElementById('routeBar').innerText, sf: GSL.app.router.stepFree() }));
-  check('wheelchair wording: the step-free route only, no food list', /Step-free route/.test(r.text) && !/places to eat/.test(r.text) && card.sf, r.text.slice(0, 160));
-  check('card shows "Step-free on (from your message)"', /Step-free on \(from your message\)/.test(card.text), card.text.slice(0, 200));
+  check('wheelchair wording: the no-stairs route only, no food list', /Route with no stairs/.test(r.text) && !/places to eat/.test(r.text) && card.sf, r.text.slice(0, 160));
+  check('card shows "No stairs: on (from your message)"', /No stairs: on \(from your message\)/.test(card.text), card.text.slice(0, 200));
   await ask(page, 'where is the registry');
   const after = await page.evaluate(() => ({ sf: GSL.app.router.stepFree(), box: (document.querySelector('#routeBar .r-stepfree') || {}).checked }));
   check('Step-free resets after an unrelated question', after.sf === false && after.box !== true, after);
   const r3 = await ask(page, 'nearest washroom');
-  check('a later "nearest washroom" is not step-free', !/Step-free on/.test(r3.text), r3.text.slice(0, 120));
+  check('a later "nearest washroom" is not step-free', !/No stairs: on|No stairs on/.test(r3.text), r3.text.slice(0, 120));
 
   // A ticked box stays.
   await page.evaluate(() => GSL.app.router.setStepFree(true, 'user'));
@@ -118,7 +118,7 @@ const fromOnCard = (page) => page.evaluate(() => { const s = document.querySelec
   await page.context().close();
 }
 
-// 2e. With Step-free on, no stairs-only washroom is "Nearest"
+// 2e. With Step-free on, no stairs-only washroom is tagged "Shortest walk"
 {
   const page = await freshPage(1280, 900);
   const res = await page.evaluate(() => {
@@ -128,7 +128,7 @@ const fromOnCard = (page) => page.evaluate(() => { const s = document.querySelec
       const rank = R.rankService('washroom', { from: s.place });
       const top = rank.items.find((x) => x.point.name === rank.recommended);
       if (rank.recommended && (!top || !top.ok || /stairs inside\.$|steps at this entrance/i.test(top.note || ''))) out.push([s.name, rank.recommended, top && top.note]);
-      if (rank.recommended && rank.label !== 'Nearest step-free') out.push([s.name, 'label', rank.label]);
+      if (rank.recommended && rank.label !== 'Shortest walk with no stairs') out.push([s.name, 'label', rank.label]);
     }
     R.setStepFree(false);
     return out;
@@ -137,15 +137,14 @@ const fromOnCard = (page) => page.evaluate(() => { const s = document.querySelec
   await page.evaluate(() => GSL.app.router.setStepFree(true, 'user'));
   const r = await ask(page, 'nearest washroom');
   const tagged = await page.evaluate(() => { const t = document.querySelector('.chat-msg.bot:last-child .chat-tag'); return t ? t.closest('li').innerText : ''; });
-  check('chat: "Nearest step-free" is a step-free washroom, and the card says the same', /Nearest step-free/.test(tagged) && !/no confirmed/i.test(tagged) &&
-    await page.evaluate(() => /Step-free route/.test(document.getElementById('routeBar').innerText)), tagged);
+  check('chat: "Shortest walk with no stairs" is a step-free washroom, and the card says the same', /Shortest walk with no stairs/.test(tagged) && !/no confirmed/i.test(tagged) &&
+    await page.evaluate(() => /Route with no stairs/.test(document.getElementById('routeBar').innerText)), tagged);
   const r2 = await ask(page, 'nearest washroom from the services block');
-  check('no step-free washroom from the Services Block: says so and names the nearest overall', /No confirmed step-free washroom/.test(r2.text) && /nearest overall is the/.test(r2.text), r2.text);
+  check('no step-free washroom from the Services Block: says so and names the shortest walk overall', /No washroom confirmed free of stairs/.test(r2.text) && /shortest walk overall is to the/.test(r2.text), r2.text);
   await page.context().close();
 }
 
-// Routing from what the walker says: GPS off -> from the stated place, with the path in words;
-// GPS on -> from where they are.
+// Routing from what the walker says: from the stated place, with the path in words (there is no GPS).
 {
   const page = await freshPage(1280, 900);
   const r = await ask(page, "I'm at the canteen, how do I get to the registry");
@@ -153,16 +152,15 @@ const fromOnCard = (page) => page.evaluate(() => { const s = document.querySelec
     chat: [...document.querySelectorAll('.chat-msg.bot:last-child .chat-steps li')].map((l) => l.textContent),
     card: [...document.querySelectorAll('#routeBar .r-steps li')].map((l) => l.textContent)
   }));
-  check('GPS off: "I am at X, how do I get to Y" routes from X and lists the path in words',
+  check('"I am at X, how do I get to Y" routes from X and lists the path in words',
     /from the Canteen/.test(r.text) && steps.chat.length > 0 && JSON.stringify(steps.chat) === JSON.stringify(steps.card), { reply: r.text.slice(0, 120), steps });
   await page.context().close();
 
-  const live = await freshPage(1280, 900, { geolocation: { latitude: 5.5466725, longitude: -0.2057953, accuracy: 5 }, permissions: ['geolocation'] });
-  await live.click('#btnLocate');
-  await live.waitForFunction(() => GSL.app.locator.position(), null, { timeout: 8000 }).catch(() => {});
-  const r2 = await ask(live, 'I am at the Dome, take me to the library');
-  check('GPS on: the route starts from where the walker is, and says so', /from where you are/.test(r2.text) && /Your location is on/.test(r2.text), r2.text.slice(0, 200));
-  await live.context().close();
+  // No GPS: "from here" can't be placed, so the reply says where it started and how to change it.
+  const here = await freshPage(1280, 900);
+  const r2 = await ask(here, 'take me to the library from here');
+  check('no GPS: "from here" says the map does not use location and starts from From', /doesn.t use your phone.s location/i.test(r2.text) && /from the Main Entrance/.test(r2.text), r2.text.slice(0, 200));
+  await here.context().close();
 }
 
 // ---------------------------------------------------------------------------
@@ -305,7 +303,7 @@ for (const width of [390, 768, 1280]) {
   const page = await freshPage(width, width < 700 ? 844 : 900);
   const boxes = () => page.evaluate(() => {
     const sel = { ask: '#chatLaunch', chat: '#chatPanel', route: '#routeBar', info: '#info',
-      locate: '#btnLocate', pinsBtn: '#btnLabels', browse: '#browseBtn', clinic: '#btnClinic', wc: '#btnWc' };
+      pinsBtn: '#btnLabels', browse: '#browseBtn', clinic: '#btnClinic', wc: '#btnWc' };
     const out = {};
     for (const [k, s] of Object.entries(sel)) {
       const el = document.querySelector(s);
@@ -400,7 +398,6 @@ for (const width of [390, 768, 1280]) {
     if (await page.locator('#chatPanel.min').count()) await page.click('#chatPanel .chat-peek');
     await quiet(btn.click({ timeout: 2000 })); await scan(`chat button ${i}`);
   }
-  await quiet(page.click('#btnLocate', { timeout: 2000 })); await page.waitForTimeout(400); await scan('my location');
   check('no visible "undefined", "null" or "NaN" after exercising every control', !seen.length, seen.slice(0, 6));
   check('no page errors while exercising every control', !page.errors.filter((e) => !/geolocation|Permission/i.test(e)).length, page.errors);
   await page.context().close();

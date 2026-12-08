@@ -1,5 +1,5 @@
-// No "Whole map" button and no hint lines; the view can never be stranded:
-// closing a route, card or sheet returns to the whole campus, and panning keeps
+// A "Whole map" button, no hint lines, and a view that can never be stranded:
+// "Whole map", closing a route, card or sheet returns to the whole campus, and panning keeps
 // the campus in view.
 //
 //   cd tests && node removals.e2e.mjs      (also part of npm test)
@@ -58,16 +58,17 @@ for (const width of [390, 768, 1280]) {
   const page = await open(width);
   const initial = await viewOf(page);
 
-  // --- nothing left of the button or the hints
-  const gone = await page.evaluate(() => ({
-    els: [...document.querySelectorAll('[class*="whole-map" i], [id*="whole" i]')].length,
-    buttons: [...document.querySelectorAll('button')].filter((b) => /whole[ -]?map/i.test(b.textContent + ' ' + (b.getAttribute('aria-label') || '') + ' ' + (b.title || ''))).length,
-    text: /whole[ -]map/i.test(document.body.innerText) || /whole[ -]map/i.test(document.documentElement.outerHTML.replace(/<script[\s\S]*?<\/script>/g, '')),
+  // --- the Whole map button is back; the hints stay gone
+  const gone = await page.evaluate(() => {
+    const b = document.querySelector('#mapTools .whole-map'), r = b && b.getBoundingClientRect();
+    return {
+    whole: b ? { name: b.textContent.trim(), w: Math.round(r.width), h: Math.round(r.height), first: b === document.getElementById('mapTools').firstElementChild } : null,
     tap: document.body.innerText.includes('Tap a pin or ask a question'),
     arrow: document.body.innerText.includes('Click an arrow to see details'),
     sideHint: !!document.querySelector('.side-hint')
-  }));
-  check(`${width}px: no "Whole map" button, class or text`, !gone.els && !gone.buttons && !gone.text, gone);
+  }; });
+  check(`${width}px: "Whole map" button is there, first in the row, named, at least 44 x 44 px`,
+    !!gone.whole && gone.whole.name === 'Whole map' && gone.whole.first && gone.whole.w >= 44 && gone.whole.h >= 44, gone.whole);
   check(`${width}px: no "Tap a pin or ask a question" / "Click an arrow to see details" text`, !gone.tap && !gone.arrow && !gone.sideHint, gone);
 
   // --- the side area takes no room while empty
@@ -119,6 +120,13 @@ for (const width of [390, 768, 1280]) {
     const share = await campusShare(page);
     check(`${width}px: dragged far (${dx}, ${dy}): at least 60% of the campus stays in view`, share.share >= 0.6, share);
   }
+  // "Whole map" after zooming in
+  await page.evaluate(() => GSL.app.view.zoomTo([900, 500], 2.2));
+  await settle(page);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.click('#mapTools .whole-map');
+  await settle(page);
+  check(`${width}px: "Whole map" zooms back out to the whole campus`, (await viewOf(page)).transform === initial.transform);
   // Zoom limits
   const limits = await page.evaluate(() => {
     GSL.app.view.zoomTo([900, 500], 50); const hi = GSL.app.view.state().s;
@@ -147,7 +155,7 @@ for (const width of [390, 768, 1280]) {
   // --- the control row: no gaps where the button was, no overlaps
   const row = await page.evaluate(() => {
     const tools = document.getElementById('mapTools');
-    const kids = [...tools.querySelectorAll('.svc-btn, :scope > .chat-launch')].filter((b) => getComputedStyle(b).display !== 'none' && getComputedStyle(b).position !== 'fixed');
+    const kids = [...tools.querySelectorAll(':scope > .whole-map, .svc-btn, :scope > .chat-launch')].filter((b) => getComputedStyle(b).display !== 'none' && getComputedStyle(b).position !== 'fixed');
     const t = tools.getBoundingClientRect();
     const r = kids.map((b) => b.getBoundingClientRect()).sort((a, b) => a.left - b.left);
     const overl = r.some((a, i) => r.slice(i + 1).some((b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1));
@@ -183,8 +191,8 @@ for (const width of [390, 768, 1280]) {
   await page.click('#routeBar .route-clear');
   await settle(page);
   const closed = await page.evaluate(() => ({ side: getComputedStyle(document.getElementById('side')).display, mapW: document.getElementById('canvas').clientWidth }));
-  check('1280px: the side panel opens for directions and collapses again when they close',
-    opened.side !== 'none' && closed.side === 'none' && closed.mapW === before && opened.mapW < before, { before, opened, closed });
+  check('1280px: the area below the map opens for directions and collapses again; the map keeps its size',
+    opened.side !== 'none' && closed.side === 'none' && closed.mapW === before && opened.mapW === before, { before, opened, closed });
   await page.close();
 }
 
