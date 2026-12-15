@@ -1,0 +1,203 @@
+/* =============================================================================
+   map-makola.css — the Makola campus map only.
+   Requires base.css and map.css, and must load after both.
+
+   Makola is the one campus with traced building footprints, a room-level
+   search and the emergency service layers, so everything below is additive
+   to the shared map shell.
+   ========================================================================== */
+
+/* ---------- the plan ----------
+   The source plan carries a wide empty margin; .layer crops it to a square
+   around the campus (plan x 227-1217, y 10-1000), the same size and shape as
+   the other campus maps, while keeping every coordinate in the original
+   1512 x 1036 space. */
+.canvas{aspect-ratio:1/1}
+.layer{position:absolute; left:-22.98%; top:-1.01%; width:152.73%; height:104.65%}
+.layer img{display:block; width:100%; height:auto; filter:saturate(.84) contrast(1.03)}
+.layer svg.shapes{position:absolute; inset:0; width:100%; height:100%}
+
+/* ---------- zoom and pan (makola-map.js sets the transform and --z) ----------
+   Pins are counter-scaled so they keep their size and stay anchored by the tip. */
+.layer{transform-origin:0 0}
+.layer.glide{transition:transform .38s var(--ease)}
+.layer .pin{transform-origin:50% 100%; transform:translate(-50%,-100%) scale(calc(1 / var(--z, 1)))}
+.canvas.zoomed{touch-action:none; cursor:grab}
+/* ---------- page layout ----------
+   The same page width and map size as the other campus maps (the shared
+   900 px column, a square map). Place details pop up beside their pin
+   (bottom sheets on phones); directions and the location status sit below the
+   map, and that area is hidden altogether while nothing is in it. */
+
+/* The side area: details, directions, lists and the assistant. */
+.side{display:flex; flex-direction:column; gap:10px; margin-top:12px}
+body.side-empty .side{display:none}
+@media(min-width:721px){
+  /* The place card and the Clinic / Washrooms lists pop up beside the pin, inside
+     the part of the map that is on screen (makola-map.js keeps them there). */
+  .info{max-height:min(calc(100% - 20px), calc(100vh - var(--header-h, 72px) - 96px))}
+  .side .notes{margin:0}
+  .side .route-bar{max-height:none}
+}
+
+/* The row of map controls above the plan (.map-tools) is in map.css: every campus has it. */
+.whole-map{
+  position:relative; z-index:20; flex:none;
+  display:inline-flex; align-items:center; gap:7px; min-height:44px; min-width:44px; padding:8px 14px;
+  font:inherit; font-size:13px; font-weight:650; color:var(--green-700); white-space:nowrap;
+  background:var(--surface); border:1.5px solid var(--line); border-radius:99px;
+  box-shadow:var(--shadow-md); cursor:pointer;
+}
+.whole-map.zoomed{background:var(--green); color:#fffdf7; border-color:var(--green-700)}
+.whole-map:hover{border-color:rgba(26,97,82,.55)}
+.whole-map svg{width:18px; height:18px; flex:none}
+/* Small phones: the icon only (the words stay as its name for screen readers), so the row fits. */
+@media(max-width:480px){
+  .whole-map{padding:0; width:44px; justify-content:center}
+  .whole-map span{position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap}
+}
+.svc-btn{white-space:nowrap}
+@media(prefers-reduced-motion:reduce){ .layer.glide{transition:none} }
+
+/* ---------- traced building footprints ---------- */
+.shape{
+  fill:transparent; stroke:transparent; stroke-width:4; stroke-linejoin:round;
+  cursor:pointer; transition:fill .2s var(--ease), stroke .2s var(--ease);
+}
+.shape.hot{fill:rgba(var(--marker-rgb),.22); stroke:rgba(var(--marker-rgb),.9)}
+.shape.on{fill:rgba(var(--marker-rgb),.36); stroke:var(--marker); stroke-width:5}
+
+/* picked from the dropdown: two bright pulses so it is impossible to miss */
+.shape.flash{animation:flash 1.05s var(--ease) 2}
+@keyframes flash{
+  0%,100%{fill:rgba(var(--marker-rgb),.36); stroke-width:5}
+  45%    {fill:rgba(var(--marker-rgb),.72); stroke-width:8}
+}
+
+/* ---------- pointer chip ----------
+   Narrow, because fifteen pointers sit close together here. No plate behind
+   the name — the roofs underneath stay visible; the halo set in map.css is
+   what keeps 11.5px text legible over a busy aerial photograph. */
+/* Name size follows the map's width (--pin-font, set in makola-map.js). */
+.chip{
+  max-width:calc(var(--pin-font, 11.5px) * 8.4); padding:3px 8px; font-size:var(--pin-font, 11.5px);
+}
+
+/* ---------- selection ring on the ground ---------- */
+.ring{
+  position:absolute; left:50%; bottom:-7px; width:22px; height:22px;
+  margin-left:-11px; border-radius:50%; border:2px solid var(--marker);
+  opacity:0; pointer-events:none;
+}
+.pin.on .ring{animation:ping 1.9s var(--ease) infinite}
+@keyframes ping{
+  0%  {transform:scale(.4)  scaleY(.42); opacity:.9}
+  70% {transform:scale(2.1) scaleY(.42); opacity:0}
+  100%{transform:scale(2.1) scaleY(.42); opacity:0}
+}
+.canvas.rest .ring{animation-play-state:paused}
+
+/* ---------- search box inside the locations panel ---------- */
+.panel{width:352px}
+.panel-search{position:relative; padding:11px 11px 9px; border-bottom:1px solid var(--line)}
+.panel-search svg{
+  position:absolute; left:22px; top:50%; transform:translateY(-50%);
+  width:15px; height:15px; color:var(--muted); pointer-events:none;
+}
+#q{
+  width:100%; padding:9px 12px 9px 34px; font:inherit; font-size:16px; color:var(--ink);
+  background:var(--paper); border:1px solid transparent; border-radius:8px;
+}
+#q::placeholder{color:var(--muted)}
+#q:focus{outline:none; border-color:var(--green); background:var(--surface)}
+#q::-webkit-search-cancel-button{-webkit-appearance:none}
+
+.empty{padding:20px 12px; text-align:center; font-size:13.5px; color:var(--muted)}
+.empty b{display:block; color:var(--ink); font-weight:600; margin-bottom:3px}
+
+/* ---------- emergency service buttons (top-right of the map box) ---------- */
+.svc-bar{display:flex; gap:8px}
+.svc-btn{
+  display:flex; align-items:center; gap:8px; min-height:44px; min-width:44px;
+  padding:8px 13px 8px 9px; font:inherit; font-size:13px; font-weight:650;
+  cursor:pointer; border-radius:99px; border:1.5px solid;
+  background:var(--surface); box-shadow:var(--shadow-md);
+  transition:transform .22s var(--spring), box-shadow .2s, background-color .2s, color .2s;
+}
+.svc-btn:hover{transform:translateY(-2px); box-shadow:var(--shadow-lg)}
+.svc-btn svg{width:21px; height:21px; flex:none}
+.svc-btn.clinic{color:#982c25; border-color:#e2b3ae}
+.svc-btn.washroom{color:#22557a; border-color:#a9c8dd}
+.svc-btn.clinic[aria-pressed="true"]{background:#b3352d; border-color:#8a251f; color:#fff}
+.svc-btn.washroom[aria-pressed="true"]{background:#2b6b96; border-color:#1d4b6d; color:#fff}
+.svc-btn[aria-pressed="true"]{box-shadow:var(--shadow-lg)}
+
+/* ---------- service layer ----------
+   While a service layer is on, the ordinary pointers step back. */
+.pins.dim .pin{opacity:.3; pointer-events:none; filter:saturate(.25)}
+.pins.dim .chip{display:none}   /* only the service labels read while a layer is on */
+.svcpins{position:absolute; inset:0; z-index:2}
+.svcpins[hidden]{display:none}
+
+.pin.tone-red  .arrow .body{fill:url(#gradRed)}
+.pin.tone-blue .arrow .body{fill:url(#gradBlue)}
+.pin.tone-red:hover .arrow .body,.pin.tone-red:focus-visible .arrow .body,
+.pin.tone-red.hot .arrow .body,.pin.tone-red.on .arrow .body{fill:url(#gradRed)}
+.pin.tone-blue:hover .arrow .body,.pin.tone-blue:focus-visible .arrow .body,
+.pin.tone-blue.hot .arrow .body,.pin.tone-blue.on .arrow .body{fill:url(#gradBlue)}
+.pin.tone-red  .chip{color:#7d221c}
+.pin.tone-blue .chip{color:#1a4467}
+.pin.tone-red .ground,
+.pin.tone-blue .ground{background:radial-gradient(ellipse at center, rgba(23,35,31,.5), rgba(23,35,31,0) 72%)}
+.pin.tone-red:hover .chip,.pin.tone-red:focus-visible .chip,
+.pin.tone-red.hot .chip,.pin.tone-red.on .chip{background:#b3352d; color:#fff; border-color:#8a251f; text-shadow:none}
+.pin.tone-blue:hover .chip,.pin.tone-blue:focus-visible .chip,
+.pin.tone-blue.hot .chip,.pin.tone-blue.on .chip{background:#2b6b96; color:#fff; border-color:#1d4b6d; text-shadow:none}
+.pin.tone-red.on .arrow .body,.pin.tone-blue.on .arrow .body{stroke-width:2.2}
+.pin.tone-hazard .arrow .body,.pin.tone-hazard:hover .arrow .body,.pin.tone-hazard.hot .arrow .body,.pin.tone-hazard.on .arrow .body{fill:url(#gradGold)}
+.pin.tone-hazard .chip{color:#5c3a00}
+.pin.tone-hazard:hover .chip,.pin.tone-hazard:focus-visible .chip,.pin.tone-hazard.hot .chip,.pin.tone-hazard.on .chip{background:#8a5f1c; border-color:#5c3a00; color:#fff}
+.pin.tone-red  .ring{border-color:#b3352d}
+.pin.tone-blue .ring{border-color:#2b6b96}
+
+.shape.tone-red {fill:rgba(179,53,45,.30);  stroke:#b3352d; stroke-width:5}
+.shape.tone-blue{fill:rgba(43,107,150,.30); stroke:#2b6b96; stroke-width:5}
+.shape.soft-red {fill:rgba(179,53,45,.11);  stroke:rgba(179,53,45,.55);  stroke-width:3}
+.shape.soft-blue{fill:rgba(43,107,150,.11); stroke:rgba(43,107,150,.55); stroke-width:3}
+.svc-shape{pointer-events:none}
+
+/* ---------- details card ---------- */
+.info{padding:17px 17px 15px; overflow:auto}
+.info .desc{margin:0 0 12px; font-size:13.5px; line-height:1.5; color:var(--muted)}
+.info h2{margin-right:28px; margin-bottom:7px}
+
+.fact.tally{color:var(--gold-700); background:#f8ecd8}
+.fact.warn{color:#8a3a2f; background:#f6e2dd}
+/* A hazard (building site) is a warning, not a destination. */
+.svc-list{list-style:none; margin:10px 0 0; padding:0}
+.svc-list li{display:flex; align-items:center; justify-content:space-between; gap:10px; padding:9px 0; border-top:1px solid var(--line)}
+.svc-list li:first-child{border-top:0}
+.svc-list b{font-size:14px}
+.svc-list small{display:block; color:var(--muted); font-size:12.5px; margin-top:2px}
+.dir-btn.small{margin-top:0; flex:none; min-height:44px; padding:6px 12px; font-size:.86rem}
+.fact.hazard{color:#5c3a00; background:#ffe3a3; font-weight:650}
+.info.hazard{border:2px solid #b7791f; border-top-width:6px}
+#list .glyph.hazard{background:#ffe3a3; color:#5c3a00}
+#list .hazard-note{color:#7a4d00; font-weight:600}
+.fact.clinic{color:#8a251f; background:#fbeae8}
+.fact.wc{color:#1d4b6d; background:#e8f1f8}
+
+.close{width:28px; height:28px; border-radius:7px}
+
+/* ---------- narrow screens ---------- */
+@media(max-width:720px){
+  .panel{width:auto}
+  .svc-bar{gap:6px}
+  .svc-btn{padding:9px 12px 9px 9px}
+  .info{padding-bottom:24px}
+}
+
+@media(prefers-reduced-motion:reduce){
+  .ring{display:none}
+  .shape.flash{animation-iteration-count:1}
+}

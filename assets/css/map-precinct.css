@@ -1,0 +1,145 @@
+/* =============================================================================
+   map-precinct.css — the illustrated precinct maps (GIMPA and KNUST).
+   Requires base.css and map.css, and must load after both.
+
+   These campuses have no traced building footprints, so a venue is marked by
+   a soft halo under its pointer rather than by an outline, and the plan is
+   annotated with static road and landmark names.
+   ========================================================================== */
+
+/* ---------- the plan ----------
+   No fixed aspect ratio: the plan image sets the height, so these pages work
+   whatever dimensions the illustration turns out to be. */
+.canvas img.plan{display:block; width:100%; height:auto; filter:saturate(.92)}
+.pins{z-index:2}
+
+/* ---------- halo in place of a building outline ---------- */
+.halo{
+  position:absolute; width:var(--r,12%); aspect-ratio:1;
+  transform:translate(-50%,-50%); border-radius:50%; pointer-events:none;
+  background:radial-gradient(circle, rgba(var(--marker-rgb),.30), rgba(var(--marker-rgb),.10) 55%, rgba(var(--marker-rgb),0) 72%);
+  opacity:0; transition:opacity .25s var(--ease);
+}
+.halo.hot{opacity:1}
+.halo.on{
+  opacity:1;
+  background:radial-gradient(circle, rgba(var(--marker-rgb),.52), rgba(var(--marker-rgb),.18) 55%, rgba(var(--marker-rgb),0) 72%);
+}
+.halo.on::after{
+  content:""; position:absolute; inset:14%; border-radius:50%;
+  border:2.5px solid var(--marker); animation:pulse 1.9s var(--ease) infinite;
+}
+@keyframes pulse{
+  0%  {transform:scale(.72); opacity:.95}
+  70% {transform:scale(1.25); opacity:0}
+  100%{opacity:0}
+}
+.canvas.rest .halo::after{animation-play-state:paused}
+
+/* ---------- static map labels ----------
+   Roads and landmarks, named the way a printed map names them.
+   No arrow, no hit area, no detail card. */
+.landmarks{position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:1}
+.landmarks text{
+  paint-order:stroke fill; stroke:#fffdf7; stroke-width:5; stroke-linejoin:round;
+  font-family:ui-sans-serif,system-ui,"Segoe UI",Roboto,sans-serif;
+}
+.landmarks .road{fill:#6b563c; font-size:21px; font-weight:600; letter-spacing:1.6px; text-transform:uppercase}
+.landmarks .spot{fill:#3d4034; font-size:20px; font-weight:550; letter-spacing:.2px}
+.canvas.nolabels .landmarks{display:none}
+@media(max-width:620px){ .landmarks{display:none} }   /* too small to read */
+
+/* ---------- pointer chip ----------
+   Wider than Makola's, because these venues are far apart and carry longer
+   names. Like Makola it sits on the plan with no plate behind it, so nothing
+   underneath is covered; the halo set in map.css does the legibility work. */
+.chip{
+  max-width:150px;
+}
+
+/* ---------- campus-wide information button ----------
+   Uses the same compact control language as the Makola service buttons, but
+   opens a notice only: no pins or buildings are highlighted. */
+.svc-bar{position:absolute; top:21px; right:21px; z-index:20; display:flex; gap:8px}
+.map-tools .svc-bar{position:static}
+.svc-btn{
+  display:flex; align-items:center; gap:8px;
+  padding:8px 13px 8px 9px; font:inherit; font-size:13px; font-weight:650;
+  cursor:pointer; border-radius:99px; border:1.5px solid;
+  background:var(--surface); box-shadow:var(--shadow-md);
+  transition:transform .22s var(--spring), box-shadow .2s, background-color .2s, color .2s;
+}
+.svc-btn:hover{transform:translateY(-2px); box-shadow:var(--shadow-lg)}
+.svc-btn svg{width:21px; height:21px; flex:none}
+.svc-btn.washroom{color:#22557a; border-color:#a9c8dd}
+.svc-btn.washroom[aria-pressed="true"]{background:#2b6b96; border-color:#1d4b6d; color:#fff; box-shadow:var(--shadow-lg)}
+
+/* ---------- details card ----------
+   Padding lives on .pad so the photograph can run edge to edge. */
+.info{padding:0 0 15px; overflow:hidden; overflow-y:auto}
+.pad{padding:15px 17px 0}
+/* Declaring a ratio reserves the right space before the file arrives; without
+   it the card is measured short on a fresh load and anchored as though it
+   were, which clips it. Letterboxed rather than square so a card carrying a
+   long list of rooms still fits inside the map. */
+.shot{
+  display:block; width:100%; aspect-ratio:16/10; object-fit:cover;
+  background:var(--paper); border-bottom:1px solid var(--line);
+}
+.shot.missing{display:none}   /* set by the script when the artwork is absent */
+.info .sub{margin:0 0 11px; font-size:13px; line-height:1.45; color:var(--muted)}
+.info .notice-copy{
+  margin:0; padding:12px 13px; border-radius:10px;
+  background:#e8f1f8; color:#1d4b6d; font-size:13.5px; line-height:1.55;
+}
+
+.classes{margin:0; padding:0; list-style:none}
+.classes li{
+  padding:8px 10px; margin-bottom:5px; border-radius:9px;
+  background:#f8ecd8; font-size:13px; line-height:1.4;
+}
+.classes li:last-child{margin-bottom:0}
+.classes b{
+  display:block; font-size:11px; font-weight:650; letter-spacing:.05em;
+  text-transform:uppercase; color:var(--gold-700); margin-bottom:2px;
+}
+.classes span{display:block; font-weight:600; color:var(--ink)}
+.classes small{display:block; margin-top:2px; font-size:12px; color:var(--muted)}
+
+.coords{display:flex; align-items:baseline; gap:8px; margin:10px 0 0; font-size:12.5px; color:var(--ink)}
+.coords b{
+  font-size:11px; font-weight:650; text-transform:uppercase;
+  letter-spacing:.085em; color:var(--muted); flex:none;
+}
+.coords span{font-variant-numeric:tabular-nums; letter-spacing:-.01em}
+
+.maps{
+  display:flex; align-items:center; justify-content:center; gap:8px;
+  margin-top:13px; padding:11px 14px; border-radius:10px;
+  font-size:13.5px; font-weight:650; text-decoration:none;
+  color:#fffdf7; background:var(--green); border:1px solid var(--green-700);
+  box-shadow:var(--shadow-sm);
+  transition:background-color .16s, transform .16s var(--ease), box-shadow .16s;
+}
+.maps:hover{background:var(--green-700); transform:translateY(-1px); box-shadow:var(--shadow-md)}
+.maps svg{width:15px; height:15px; flex:none}
+
+/* The close button sits over the photograph, so it needs its own ground. */
+.close{
+  width:30px; height:30px;
+  background:rgba(255,253,247,.92); color:var(--ink); box-shadow:var(--shadow-sm);
+}
+
+/* ---------- narrow screens ---------- */
+@media(max-width:720px){
+  .svc-bar{top:13px; right:13px}
+  .map-tools .svc-btn{border-radius:99px; padding:9px 14px}
+  .map-tools .svc-btn .label{display:inline}
+  .svc-btn{padding:9px; border-radius:50%}
+  .svc-btn .label{display:none}
+  .info{max-height:64vh}
+}
+
+@media(prefers-reduced-motion:reduce){
+  .halo.on::after{animation:none}
+}

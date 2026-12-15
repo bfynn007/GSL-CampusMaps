@@ -1,0 +1,97 @@
+/* chat.css — the campus assistant: a launcher button and a sheet that can be
+   made small (a one-line bar showing the latest answer). */
+
+.chat-launch{
+  position:fixed; right:18px; bottom:18px; z-index:80;
+  display:inline-flex; align-items:center; gap:8px; min-height:48px; padding:12px 18px;
+  border:0; border-radius:99px; background:var(--green); color:#fff;
+  font:inherit; font-weight:650; box-shadow:var(--shadow-lg); cursor:pointer;
+}
+.chat-launch svg{width:20px; height:20px}
+.chat-launch[hidden]{display:none}
+.chat-launch:focus-visible{outline:3px solid var(--gold); outline-offset:3px}
+
+.chat-panel{
+  position:fixed; right:18px; bottom:18px; z-index:90;
+  width:min(380px, calc(100vw - 36px)); height:min(560px, calc(100vh - 110px));
+  display:flex; flex-direction:column; overflow:hidden;
+  background:var(--surface); border:1px solid var(--line); border-radius:14px; box-shadow:var(--shadow-lg);
+}
+.chat-panel[hidden]{display:none}
+.chat-head{display:flex; align-items:center; gap:6px; padding:8px 8px 8px 14px; border-bottom:1px solid var(--line); background:var(--paper)}
+.chat-head h2{margin:0; font-size:1rem; flex:1}
+.chat-close,.chat-min,.chat-speak{
+  flex:none; width:44px; height:44px; padding:11px; border:1px solid transparent; border-radius:50%;
+  background:transparent; color:var(--muted); cursor:pointer;
+}
+.chat-close:hover,.chat-min:hover,.chat-speak:hover{background:rgba(0,0,0,.06)}
+.chat-close svg,.chat-min svg,.chat-speak svg{width:100%; height:100%; display:block}
+.chat-speak[hidden]{display:none}
+.chat-speak .wave{opacity:.35}
+.chat-speak.on{color:var(--green); border-color:var(--green); background:#fff}
+.chat-speak.on .wave{opacity:1}
+
+/* The latest answer, shown only when the sheet is small. */
+.chat-peek{
+  display:none; flex:1; min-width:0; min-height:44px; padding:0 4px; border:0; background:none; cursor:pointer;
+  font:inherit; font-size:.92rem; color:var(--ink); text-align:left;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+.chat-peek:empty::before{content:"Ask about the campus"; color:var(--muted)}
+
+/* Small: just the bar. */
+.chat-panel.min{height:auto}
+.chat-panel.min .chat-head{border-bottom:0}
+.chat-panel.min h2,.chat-panel.min .chat-log,.chat-panel.min .chat-form,.chat-panel.min .chat-speak{display:none}
+.chat-panel.min .chat-peek{display:block}
+.chat-panel.min .chat-min svg{transform:rotate(180deg)}
+
+.chat-log{flex:1; overflow:auto; padding:14px; display:flex; flex-direction:column; gap:10px}
+.chat-msg{max-width:92%; padding:9px 12px; border-radius:12px; font-size:.93rem; line-height:1.45}
+.chat-msg.me{align-self:flex-end; background:var(--green); color:#fff; border-bottom-right-radius:4px}
+.chat-msg.bot{align-self:flex-start; background:#fff; border:1px solid var(--line); border-bottom-left-radius:4px}
+.chat-msg.bot.warn{border-color:#b7791f; border-left-width:4px}
+/* Emergency: short, high contrast, impossible to miss. */
+.chat-msg.bot.urgent{background:#8f1d17; border-color:#8f1d17; color:#fff; font-size:1rem}
+.chat-msg.bot.urgent b{font-size:1.08rem}
+.chat-msg.bot.urgent .chat-act{background:#fff; color:#8f1d17; border-color:#fff}
+.chat-msg.bot.urgent :focus-visible{outline-color:#fff}
+.chat-act.go:focus-visible,.chat-form button:focus-visible{outline-color:var(--gold-700)}
+.chat-msg ul,.chat-msg ol{margin:6px 0 0; padding-left:18px}
+.chat-msg p{margin:6px 0 0}
+.chat-list{list-style:none; padding-left:0 !important}
+.chat-list li{padding:6px 0; border-top:1px solid var(--line)}
+.chat-list li:first-child{border-top:0}
+.chat-list small{color:var(--muted)}
+.chat-tag{display:inline-block; padding:0 7px; border-radius:99px; background:var(--green); color:#fff; font-size:.75rem; font-weight:700; vertical-align:1px}
+.chat-steps li{margin:3px 0}
+.chat-note{font-size:.8rem; color:var(--muted)}
+.chat-alt{font-size:.86rem; color:var(--muted)}
+
+.chat-acts,.chat-chips{display:flex; flex-wrap:wrap; gap:6px; margin-top:8px}
+.chat-act{
+  min-height:36px; white-space:nowrap; max-width:100%; overflow:hidden; text-overflow:ellipsis;
+  font:inherit; font-size:.87rem; padding:6px 13px; border-radius:99px; border:1px solid #b9b2a3;
+  background:var(--paper); color:var(--ink); cursor:pointer; text-decoration:none; display:inline-flex; align-items:center;
+}
+.chat-act:hover{border-color:var(--green)}
+.chat-act.go{background:var(--green); border-color:var(--green); color:#fff; font-weight:600}
+.chat-act.chip{background:#fff}
+
+.chat-form{display:flex; gap:8px; padding:10px; border-top:1px solid var(--line); background:var(--paper)}
+.chat-form input{flex:1; min-width:0; min-height:44px; padding:9px 12px; border:1px solid #b9b2a3; border-radius:99px; font:inherit; background:#fff}
+.chat-form button{min-height:44px; padding:9px 16px; border:0; border-radius:99px; background:var(--green); color:#fff; font:inherit; font-weight:600; cursor:pointer}
+.chat-form .chat-mic{flex:none; width:44px; height:44px; padding:10px; background:#fff; color:var(--green); border:1px solid #b9b2a3}
+.chat-form .chat-mic[hidden]{display:none}
+.chat-form .chat-mic svg{width:100%; height:100%; display:block}
+.chat-form .chat-mic.on{background:#b3261e; border-color:#b3261e; color:#fff; animation:chat-listen 1.2s ease-in-out infinite}
+@keyframes chat-listen{0%,100%{box-shadow:0 0 0 0 rgba(179,38,30,.45)} 50%{box-shadow:0 0 0 7px rgba(179,38,30,0)}}
+@media (prefers-reduced-motion:reduce){.chat-form .chat-mic.on{animation:none}}
+
+
+/* Phones: a bottom sheet that leaves the top of the map visible, or a bar. */
+@media (max-width:720px){
+  .chat-launch{right:12px; bottom:12px; padding:11px 16px}
+  .chat-panel{right:0; left:0; bottom:0; width:100%; height:min(64vh, 560px); border-radius:14px 14px 0 0}
+  .chat-panel.min{height:auto; border-radius:12px 12px 0 0}
+}

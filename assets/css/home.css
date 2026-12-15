@@ -1,0 +1,134 @@
+/* =============================================================================
+   home.css — the landing page (index.html) only.
+   Requires base.css. The campus chooser lives on campuses.html.
+   ========================================================================== */
+
+:root{--wrap:1120px}
+
+/* ---------- header ---------- */
+header{border-bottom:1px solid var(--line); background:var(--surface)}
+/* Vertical only, so .wrap keeps supplying the horizontal padding and the
+   wordmark lines up with the hero copy below it. */
+.bar{display:flex; align-items:center; gap:12px; padding-top:16px; padding-bottom:16px}
+.bar strong{font-size:15px; font-weight:650; letter-spacing:-.01em}
+.crest{
+  width:34px; height:34px; flex:none; border-radius:9px;
+  display:grid; place-items:center; background:var(--green); color:#fffdf7;
+}
+.crest svg{width:19px; height:19px}
+
+/* =============================================================================
+   Hero — the page is only this, so it fills the screen on purpose.
+   ========================================================================== */
+
+.hero{
+  display:grid; align-items:center;
+  min-height:calc(100vh - 67px);
+  min-height:calc(100svh - 67px);
+  padding:clamp(40px,6vw,72px) 0;
+}
+.hero-grid{
+  display:grid; gap:clamp(34px,5vw,64px);
+  grid-template-columns:1fr; align-items:center; width:100%;
+}
+@media(min-width:900px){
+  .hero-grid{grid-template-columns:minmax(0,1fr) minmax(0,400px)}
+}
+
+.hero-copy h1{
+  margin:0 0 18px;
+  font-family:var(--display); font-optical-sizing:auto;
+  font-size:clamp(2.6rem,6vw,4.1rem);
+  line-height:1.02; font-weight:600; letter-spacing:-.022em;
+  text-wrap:balance;
+}
+.deck{
+  margin:0; max-width:52ch;
+  font-size:clamp(1rem,1.5vw,1.11rem); line-height:1.62;
+  color:var(--muted); text-wrap:pretty;
+}
+
+.hero-cta{
+  display:inline-flex; align-items:center; gap:9px; margin-top:28px;
+  padding:13px 21px 13px 23px; border-radius:99px;
+  font-size:14.5px; font-weight:650; letter-spacing:-.006em; text-decoration:none;
+  color:#fffdf7; background:var(--green); border:1px solid var(--green-700);
+  box-shadow:var(--shadow-sm);
+  transition:background-color .18s, box-shadow .22s var(--ease), transform .22s var(--ease);
+}
+.hero-cta svg{width:15px; height:15px; transition:transform .3s var(--spring)}
+.hero-cta:hover{background:var(--green-700); box-shadow:var(--shadow-md); transform:translateY(-1px)}
+.hero-cta:hover svg{transform:translateX(4px)}
+
+/* ---------- the illustrated plan ----------
+   Framed like the .stage on the map pages, so the landing page and the maps
+   read as one product. The drawing itself is generic on purpose. */
+.hero-figure{justify-self:center; width:100%; max-width:400px}
+.hero-stage{
+  background:var(--surface); border:1px solid var(--line);
+  border-radius:18px; padding:10px; box-shadow:var(--shadow-md);
+}
+.hero-canvas{
+  position:relative; overflow:hidden;
+  aspect-ratio:5/6; border-radius:11px; background:var(--paper);
+}
+.hero-plan{display:block; width:100%; height:100%}
+
+/* ---------- the pointer motif, borrowed from the maps ----------
+   Static and non-interactive here: the tip rests on its plan coordinate, the
+   ground shadow stays planted and shrinks as the pointer lifts. */
+.hero-pin{
+  position:absolute; transform:translate(-50%,-100%);
+  display:flex; flex-direction:column; align-items:center; line-height:1;
+}
+.hero-bob{
+  display:flex; flex-direction:column; align-items:center; gap:5px;
+  will-change:transform;
+  animation:heroBob 2.1s ease-in-out var(--d,0ms) infinite;
+}
+@keyframes heroBob{
+  0%,100%{transform:translateY(0)}
+  50%    {transform:translateY(-11px)}
+}
+.hero-ground{
+  width:17px; height:5px; margin-top:-3px; border-radius:50%;
+  background:radial-gradient(ellipse at center, rgba(23,35,31,.45), rgba(23,35,31,0) 72%);
+  animation:heroGround 2.1s ease-in-out var(--d,0ms) infinite;
+}
+@keyframes heroGround{
+  0%,100%{transform:scale(1);   opacity:.85}
+  50%    {transform:scale(.68); opacity:.4}
+}
+.hero-arrow{
+  display:block; width:25px; height:29px;
+  fill:url(#gradGreen);
+  filter:drop-shadow(0 3px 4px rgba(23,35,31,.32));
+}
+/* nothing loops while the plan is off screen */
+.hero-canvas.rest .hero-bob,.hero-canvas.rest .hero-ground{animation-play-state:paused}
+
+/* =============================================================================
+   Arrival
+   ========================================================================== */
+
+.hero-copy > *{animation:rise .8s var(--ease) both}
+.hero-copy h1{animation-delay:.02s}
+.hero-copy .deck{animation-delay:.1s}
+.hero-copy .hero-cta{animation-delay:.18s}
+@keyframes rise{
+  from{opacity:0; transform:translateY(14px)}
+  to  {opacity:1; transform:none}
+}
+
+/* The plan gets the authored entrance: it settles in rather than fading. */
+.hero-figure{animation:settle 1s var(--ease) .12s both}
+@keyframes settle{
+  from{opacity:0; transform:translateY(26px) scale(.965)}
+  to  {opacity:1; transform:none}
+}
+
+@media(prefers-reduced-motion:reduce){
+  .hero-bob,.hero-ground{animation:none; transform:none}
+  .hero-copy > *,.hero-figure{animation:none}
+  .hero-cta:hover{transform:none}
+}
