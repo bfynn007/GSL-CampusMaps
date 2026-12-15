@@ -70,7 +70,9 @@ check('shrinking the assistant does not stop the reading', after.cancels === bef
 const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
 await phone.addInitScript(() => {
   window.__voice = {
-    list: [{ voiceURI: 'natural-gb', name: 'Natural', lang: 'en-GB', localService: true }],
+    british: { voiceURI: 'natural-gb', name: 'Microsoft Sonia Online (Natural)', lang: 'en_GB', localService: true },
+    american: { voiceURI: 'natural-us', name: 'Natural', lang: 'en-US', localService: true },
+    oldVoice: { voiceURI: 'natural-ng', name: 'Google Natural Online', lang: 'en-NG', localService: false },
     spoken: [],
     requests: 0,
     starts: 0,
@@ -78,6 +80,10 @@ await phone.addInitScript(() => {
     aborts: 0
   };
   const v = window.__voice;
+  v.list = [v.oldVoice, v.american,
+    { voiceURI: 'standard-gb', name: 'Standard', lang: 'en-GB' },
+    { voiceURI: 'natural-other-gb', name: 'Google Natural Online', lang: 'en-GB' },
+    v.british];
   window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
   speechSynthesis.getVoices = () => v.list;
   speechSynthesis.speak = (utterance) => v.spoken.push(utterance.voice?.voiceURI);
@@ -97,10 +103,15 @@ await phone.addInitScript(() => {
   };
 });
 await phone.goto(`${BASE}/makola-campus-map.html`);
+await phone.evaluate(() => localStorage.setItem('gsl-voice-default', 'natural-ng'));
+await phone.reload();
 await phone.evaluate(() => GSL.voice.say('First answer.'));
+check('Sonia Natural replaces a saved Nigerian voice when the device offers Sonia',
+  await phone.evaluate(() => __voice.spoken.at(-1) === 'natural-gb' &&
+    localStorage.getItem('gsl-voice-en-GB') === 'natural-gb'));
 
 const preferAnotherVoice = () => {
-  __voice.list.unshift({ voiceURI: 'natural-gh', name: 'Natural Neural', lang: 'en-GH', localService: true });
+  __voice.list.unshift({ voiceURI: 'another-gb', name: 'Natural Online', lang: 'en-GB', localService: true });
   speechSynthesis.dispatchEvent(new Event('voiceschanged'));
   GSL.voice.say('Another answer.');
   return __voice.spoken.at(-1);
@@ -108,16 +119,30 @@ const preferAnotherVoice = () => {
 check('a late-arriving voice does not change the voice already used', await phone.evaluate(preferAnotherVoice) === 'natural-gb');
 await phone.reload();
 const afterReload = await phone.evaluate(() => {
-  const saved = __voice.list.pop();
+  __voice.list = [__voice.american];
   GSL.voice.say('Wait for the saved voice.');
   const waited = __voice.spoken.length === 0;
-  __voice.list.push({ voiceURI: 'natural-gh', name: 'Natural Neural', lang: 'en-GH', localService: true }, saved);
+  __voice.list.push(__voice.british);
   speechSynthesis.dispatchEvent(new Event('voiceschanged'));
   return waited && __voice.spoken.at(-1) === 'natural-gb';
 });
 check('a reload waits for the saved voice before speaking', afterReload);
 await phone.goto(`${BASE}/gimpa-campus-map.html`);
 check('another campus uses the same voice in this browser', await phone.evaluate(preferAnotherVoice) === 'natural-gb');
+
+await phone.evaluate(() => {
+  __voice.list = [__voice.oldVoice, __voice.american];
+  GSL.voice.say('The UK voice is unavailable.');
+});
+await phone.waitForFunction(() => __voice.spoken.at(-1) === 'natural-us', null, { timeout: 2000 });
+check('a temporary fallback uses another English voice and keeps the saved UK preference',
+  await phone.evaluate(() => localStorage.getItem('gsl-voice-en-GB') === 'natural-gb'));
+await phone.evaluate(() => {
+  __voice.list.push(__voice.british);
+  GSL.voice.say('The UK voice is back.');
+});
+check('speech switches back to the same UK voice when it becomes available again',
+  await phone.evaluate(() => __voice.spoken.at(-1) === 'natural-gb'));
 
 const launcher = phone.locator('#chatLaunch');
 const panel = phone.locator('#chatPanel');
