@@ -125,7 +125,9 @@ async function ask(page, text) {
             if (meta && !meta.textContent.startsWith(r.metres + ' m')) out.cardBad.push([s.name, JSON.stringify(d), meta.textContent, r.metres]);
             if (sf) {
               const line = document.querySelector('.route-line');
-              if (!R.current().stepFree || !/Route with no stairs/.test(bar.textContent) || line.style.display === 'none') out.sfBad.push(['ok-but', s.name, JSON.stringify(d)]);
+              const current = R.current();
+              const exit = C.routes.nodes[current.ids[0]];
+              if (exit.stepFree !== true || !current.stepFree || !/Route with no stairs/.test(bar.textContent) || line.style.display === 'none') out.sfBad.push(['ok-but', s.name, JSON.stringify(d)]);
               else out.sfOk++;
             }
           } else if (sf && ['steps', 'unknown', 'no-exit'].includes(r.kind)) {
@@ -142,6 +144,21 @@ async function ask(page, text) {
   check(`step total = sum of steps for every pair (${res.pairs} routes)`, !res.sumBad.length, res.sumBad.slice(0, 5));
   check('card total shows the same number', !res.cardBad.length, res.cardBad.slice(0, 5));
   check(`Step-free: a confirmed route (${res.sfOk}) or an explicit "no confirmed step-free route" with nothing drawn (${res.sfNo})`, !res.sfBad.length && res.sfOk > 0 && res.sfNo > 0, res.sfBad.slice(0, 5));
+
+  const exitCheck = await page.evaluate(() => {
+    const router = GSL.app.router;
+    const result = router.to({ place: 'the-dome' }, { from: 'services-block', stepFree: true });
+    return { ...result, drawn: !!router.current() };
+  });
+  check('No stairs from the Services Block explains the unconfirmed route and draws nothing',
+    exitCheck.kind === 'no-exit' && /from the Services Block/.test(exitCheck.text) && !exitCheck.drawn, exitCheck);
+  await page.click('.r-with-steps');
+  check('choosing the regular route leaves from the Services Block with No stairs off',
+    await page.evaluate(() => {
+      const route = GSL.app.router.current();
+      return route && route.ids[0] === 'svc-door' && !route.stepFree;
+    }));
+  await page.evaluate(() => GSL.app.router.clear());
 
   // Step-free through the assistant: the library is reachable by the ramp; the Main Washroom is not.
   const a = await ask(page, 'wheelchair route from the main entrance to the library');
@@ -233,8 +250,12 @@ for (const width of [360, 390, 768, 1280]) {
     return { door: cur && cur.door, urgent: document.querySelector('.route-line').classList.contains('urgent'), steps, chatSteps };
   });
   check('emergency: Clinic route drawn immediately', st.door === 'clinic-door' && st.urgent, st);
-  check('emergency: short, high-contrast reply to go to the Campus Clinic', /^Go to the Campus Clinic/.test(r.text) && /urgent/.test(r.cls), r);
+  check('emergency: get help first, then show the Clinic route if safe to walk',
+    /^Get help straight away/.test(r.text) && /If it is safe to walk, follow the route to the Campus Clinic/.test(r.text) && /urgent/.test(r.cls), r);
   check('emergency: written steps are the drawn route\'s steps', st.steps.length > 0 && JSON.stringify(st.steps) === JSON.stringify(st.chatSteps), st);
+  const fire = await ask(page, 'there is a fire');
+  check('fire: contact emergency services and clear the Clinic route',
+    /Contact emergency services/.test(fire.text) && !fire.text.includes('Clinic') && await page.evaluate(() => !GSL.app.router.current()), fire);
   await page.context().close();
 }
 

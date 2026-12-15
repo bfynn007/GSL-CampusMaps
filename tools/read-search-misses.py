@@ -1,12 +1,11 @@
-"""Summarise the questions the campus map could not answer.
+"""Summarise a historical unanswered-question log.
 
-Usage (on the server):
-    docker compose exec site cat /var/log/gsl/search-misses.log > misses.log
+Usage with an existing copy:
     python tools/read-search-misses.py misses.log
 
 Prints each question once with how often it was asked, most asked first, so
-the busiest gaps can be added to the `ask` table in assets/data/<campus>.js.
-The log holds no IP addresses or device details (see nginx/default.conf).
+the busiest gaps can be added to the `ask` table in assets/data/<campus>/places.js.
+Historical logs may contain identifying text entered by users.
 """
 import json
 import sys

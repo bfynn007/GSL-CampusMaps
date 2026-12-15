@@ -8,7 +8,7 @@
 (function () {
   'use strict';
 
-  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  if (window.isSecureContext && 'serviceWorker' in navigator) {
     navigator.serviceWorker.register('sw.js').catch(function () { /* the map still works online */ });
   }
 }());

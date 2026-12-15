@@ -100,6 +100,25 @@
 
   function quiet() { if (canSpeak) synth.cancel(); }
 
+  /**
+   * A new choice takes over at once (user, 2026-12-14): tapping a suggestion,
+   * a pin, Directions, a place in the list, From, No stairs... stops what is
+   * still being read, so the reply to that choice is heard straight away
+   * instead of waiting behind the rest of the old one. Runs before the tap's
+   * own handler (capture), so the new reply is never cut off itself.
+   * Not a choice: opening Steps, scrolling, or shrinking the assistant
+   * (marked data-voice-keep), which leave the reading going.
+   */
+  var CHOICE = 'button, a[href], select, input, label, [role="button"], [role="option"], .pin, [data-id]';
+  if (canSpeak) {
+    document.addEventListener('click', function (event) {
+      if (!synth.speaking && !synth.pending) return;
+      var el = event.target && event.target.closest ? event.target.closest(CHOICE) : null;
+      if (!el || el.closest('[data-voice-keep], summary')) return;
+      synth.cancel();
+    }, true);
+  }
+
   /** Listen for one question. Returns a function that stops listening. */
   function listen(o) {
     if (!canListen) { o.onError && o.onError('unsupported'); return function () {}; }

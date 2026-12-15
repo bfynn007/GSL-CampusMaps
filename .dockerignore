@@ -9,5 +9,10 @@ README.md
 *.bak
 .env*
 tests/
+tools/
+assets/img/makola/image archive/
+assets/img/makola/makola-campus-plan-updated.png
+assets/img/makola/makola-campus-plan-updated-v2.png
+assets/img/makola/makola-campus-plan-updated-v3.png
 Caddyfile
 compose.yaml

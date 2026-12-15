@@ -1,6 +1,6 @@
-/* directions.css: the route line, its markers and the directions card (Makola map). */
+/* directions.css: the route line, its markers and the directions card (every campus map). */
 
-/* The directions card lives in the side area (makola-map:
+/* The directions card sits below the map (on Makola, in the side area:
    below the map on phones and tablets, beside it on wide screens), so they
    never cover the route. */
 .notes{display:flex; flex-direction:column; gap:8px; margin-top:12px}
@@ -61,8 +61,15 @@ body.chat-open .notes{display:none}
 .route-bar.warn{border-color:#d9a441}
 .route-bar > span{font-size:.88rem; color:var(--muted)}
 .route-bar .r-meta{color:var(--ink); font-weight:600}
+.route-bar .r-route-status{flex-basis:100%; color:var(--muted); font-size:.8rem}
 .route-bar .r-door,.route-bar .r-in,.route-bar .r-from,.route-bar .r-draft{flex-basis:100%}
 .route-bar .r-draft{font-size:.8rem}
+/* Where the place is inside its building ("Main Library: on the third floor"): the line people
+   look for when they reach the building, so it stands out (user, 2026-12-14). */
+.route-bar .r-in{display:flex; align-items:flex-start; gap:6px; margin:4px 0 2px; padding:6px 10px; border-radius:8px;
+  background:rgba(var(--marker-rgb,37,99,235),.1); border-left:4px solid var(--marker,#2563eb); color:var(--ink); font-size:.95rem; font-weight:600}
+.route-bar .r-in b{font-weight:800}
+.route-bar .r-in svg{width:16px; height:16px; flex:none; margin-top:3px; color:var(--marker-strong,#1d4ed8)}
 /* One line: name (ellipsis if long), then distance and time. */
 .route-bar .r-head{flex-basis:100%; display:flex; align-items:baseline; gap:10px; min-width:0; color:var(--ink); font-size:.95rem}
 .route-bar .r-name{flex:1 1 auto; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
@@ -111,7 +118,7 @@ body.chat-open .notes{display:none}
   .route-bar .r-access{order:2}
   .route-bar .r-access.blank{display:none}     /* below the controls, so nothing to reserve */
   .route-bar .r-acts{order:3}
-  .route-bar .r-in{order:4}
+  .route-bar .r-in{order:0}      /* right under the name: what floor, before the controls */
   .route-bar .r-steps{order:5}
   .route-bar .r-legend{order:6}
   .route-bar > .r-draft{display:none}      /* kept short on phones; the note is inside Steps */

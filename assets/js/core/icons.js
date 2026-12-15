@@ -100,5 +100,10 @@ window.GSL.icons = {
   GO:
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
       '<path d="M5 12h13M13 6.5l5.5 5.5L13 17.5"/>' +
+    '</svg>',
+  // The Directions button on a place card.
+  DIRECTIONS:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '<path d="M3 11l18-8-8 18-2-8-8-2z"/>' +
     '</svg>'
 };

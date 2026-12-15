@@ -22,13 +22,19 @@ window.GSL = window.GSL || {};
 
 window.GSL.campus = {
 
+  name: 'GIMPA',
+
+  // The plan image's size in pixels; metresPerPixel (for walking distances) is
+  // estimated from parked cars on the plan (about 21 px for a 4.5 m car); the
+  // GPS readings here are too close together to give a scale.
+  plan: { width: 800, height: 800, metresPerPixel: 0.21 },
+
   places: {
     'main-building': {
       name: 'Lecture Hall 1',
       sub: 'Pre-Bar classes, second floor, room LS221',
       road: 'GIMPA campus, Accra',
       x: 46.0, y: 34.0, r: '16%',
-      shot: 'assets/img/gimpa/main-building.webp',
       where: 'On the second floor of the central teaching block labelled Lecture Hall 1, directly above Lecture Hall 2.',
       classes: [
         { what: 'Pre-Bar classes', room: 'Second floor, room LS221' }
@@ -41,7 +47,6 @@ window.GSL.campus = {
       sub: 'Part Two classes, ground floor, room LS002',
       road: 'GIMPA campus, Accra',
       x: 41.0, y: 54.5, r: '16%',
-      shot: 'assets/img/gimpa/lecture-hall-2.webp',
       where: 'On the ground floor of the same central teaching block as Lecture Hall 1, beside the front walkway.',
       classes: [
         { what: 'Part Two classes', room: 'Ground floor, room LS002' }
@@ -70,7 +75,6 @@ window.GSL.campus = {
       sub: 'Food and refreshments',
       road: 'GIMPA campus, Accra',
       x: 28.9, y: 68.8, r: '14%',
-      shot: 'assets/img/gimpa/canteen.webp',
       where: 'The lower canteen on the west side of the forecourt, below Lecture Hall 2 and beside the lower car park.',
       gps: '5.63299,-0.20042'
     },
@@ -88,7 +92,6 @@ window.GSL.campus = {
       sub: 'Campus administration and front desk',
       road: 'GIMPA campus, Accra',
       x: 35.5, y: 26.5, r: '12%',
-      shot: 'assets/img/gimpa/admin-office.webp',
       where: 'The block north-west of Lecture Hall 1, beside the upper car park and entrance drive.',
       gps: '5.63348,-0.20006'
     },
@@ -98,7 +101,6 @@ window.GSL.campus = {
       sub: 'Visitor and staff parking',
       road: 'GIMPA campus, Accra',
       x: 29.6, y: 24.4, r: '12%',
-      shot: 'assets/img/gimpa/parking.webp',
       where: 'The paved lot north-west of the admin office, at the top of the entrance drive.',
       gps: '5.63347,-0.20042'
     }
@@ -109,6 +111,16 @@ window.GSL.campus = {
       button: 'btnWashrooms',
       name: 'Washrooms',
       text: 'Washrooms are available in every block and on every floor across the campus.'
+    }
+  },
+
+  // Places to eat, shown together when someone asks about food (`about` restates `where`).
+  groups: {
+    food: {
+      members: [
+        { place: 'canteen-1', about: 'Between the Admin Office and Lecture Hall 2, on the west side of the central teaching block.' },
+        { place: 'canteen', about: 'The lower canteen on the west side of the forecourt, below Lecture Hall 2 and beside the lower car park.' }
+      ]
     }
   },
 

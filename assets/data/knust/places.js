@@ -6,6 +6,13 @@ window.GSL = window.GSL || {};
 
 window.GSL.campus = {
 
+  name: 'KNUST',
+
+  // The plan image's size in pixels; metresPerPixel (for walking distances) is
+  // estimated from the median of the GPS readings that are far apart (291 m and
+  // 476 m).
+  plan: { width: 1254, height: 1254, metresPerPixel: 0.5 },
+
   places: {
     'gsl-kumasi': {
       name: 'ICIL Building',

@@ -52,6 +52,28 @@ const nav = await run(['take me to the library'], true);
 check('with Speak directions on, the chat stays quiet for a route (the route voice talks instead)',
   nav[0].said.length >= 1 && nav[0].said.every((t) => /^Directions to the Main Library in the Library and Academic Block\. \d+ metres, about \d+ minutes?\./.test(t)), nav[0]);
 
+// Suggestion buttons are read out, so "For example:" is never left hanging (user, 2026-12-14).
+const ex = await run(['I want to visit the', 'go back']);
+check('"which place? For example:" reads the examples aloud',
+  /^Sure, which place\? For example: Washrooms, Registry, Library, The Dome, Canteen, or Clinic\.$/.test(ex[0].said.join(' ').trim()), ex[0]);
+check('a reply with buttons but no "For example" still names them', ex[1].said.every((t) => !/:\s*$/.test(t.trim())), ex[1]);
+
+// What speech recognition hears (user, 2026-12-14): "Dome" comes out as "doom", and people
+// say "main entrance to the Dome" without "from".
+const heard = await page.evaluate(() => ['from main entrance to doom', 'main entrance to the doom', 'main entrance to the dome', 'gate to the dome',
+  'take me to the doom', 'registery', 'finanse', 'reading room'].map((q) => {
+  GSL.app.chat.ask(q);
+  return [q, [...document.querySelectorAll('.chat-msg.bot')].pop().innerText.replace(/\s+/g, ' ')];
+}));
+const said = Object.fromEntries(heard);
+for (const q of ['from main entrance to doom', 'main entrance to the doom', 'main entrance to the dome', 'gate to the dome']) {
+  check(`"${q}": directions from the Main Entrance to The Dome`, /^Directions from the Main Entrance to The Dome/.test(said[q]), said[q].slice(0, 120));
+}
+check('"take me to the doom": The Dome, not a "Room"', /to The Dome/.test(said['take me to the doom']), said['take me to the doom'].slice(0, 120));
+check('typos still find the listing: "registery" -> Registry, "finanse" -> Finance Unit, "reading room" -> Reading Room',
+  /^The Registry is/.test(said.registery) && /^The Finance Unit is/.test(said.finanse) && /^The Reading Room is/.test(said['reading room']),
+  [said.registery, said.finanse, said['reading room']].map((s) => s.slice(0, 60)));
+
 // Text clean-up
 const conv = await page.evaluate(() => ['Walk 25 m, then 5m.', '1 m left', '120 m · 2 min walk', '1.2 km'].map(GSL.voice._forSpeech));
 check('the voice turns m / min / km into words', conv[0] === 'Walk 25 metres, then 5 metres.' && conv[1] === '1 metre left' &&

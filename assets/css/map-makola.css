@@ -40,18 +40,7 @@ body.side-empty .side{display:none}
   .side .route-bar{max-height:none}
 }
 
-/* ---------- the row of map controls above the plan ----------
-   Clinic and Washrooms (sharing the row on phones); on wider screens they sit
-   on the left and Ask on the right, and the row sticks under the header. */
-.map-tools{display:flex; align-items:center; gap:8px; margin:0 0 10px}
-.map-tools .svc-bar{flex:1 1 auto}
-.map-tools .svc-btn{flex:1 1 0; justify-content:center}
-@media(min-width:721px){
-  .map-tools{position:sticky; top:var(--header-h, 72px); z-index:40; margin:-11px -11px 10px; padding:11px; background:var(--surface); border-radius:16px 16px 0 0}
-  .map-tools .svc-bar{flex:0 0 auto}
-  .map-tools .svc-btn{flex:0 0 auto}
-  .map-tools .chat-launch{position:static; margin-left:auto; min-height:44px; padding:8px 16px; box-shadow:var(--shadow-md)}
-}
+/* The row of map controls above the plan (.map-tools) is in map.css: every campus has it. */
 .whole-map{
   position:relative; z-index:20; flex:none;
   display:inline-flex; align-items:center; gap:7px; min-height:44px; min-width:44px; padding:8px 14px;

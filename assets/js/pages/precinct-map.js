@@ -1,11 +1,17 @@
 /**
- * precinct-map.js — the illustrated precinct maps (GIMPA and KNUST).
+ * precinct-map.js — the illustrated precinct maps (KNUST, GIMPA, UPSA, ACCE).
  *
- * Both campuses use the same page, differing only in their data file. A venue
- * is marked by a bouncing pointer over a soft halo; picking one opens a card
- * with the illustrated view, the classes held there and a Google Maps link.
+ * Every precinct campus uses the same page, differing only in its data files.
+ * A venue is marked by a bouncing pointer over a soft halo; picking one opens
+ * a card with the illustrated view, the classes held there, a Google Maps link
+ * and Directions. Directions draw the flowing dashed route over the plan
+ * (features/route.js) from the campus's walking network; a campus without one
+ * (UPSA, one building) gets them in words. The assistant (features/chat.js)
+ * builds its own Ask button and panel.
  *
- * Requires icons.js, map-core.js, and a data file that sets GSL.campus.
+ * Requires core/icons.js, core/map-core.js, core/geo.js, the campus's
+ * places.js (and routes.js where it has one), features/search.js, route.js,
+ * voice.js and chat.js.
  */
 (function (GSL) {
   'use strict';
@@ -26,6 +32,13 @@
 
   var selected = null;
   var activeNotice = null;
+  var router = null;     // set up at the end, once the map is drawn
+  var DOORS = GSL.campus.routes ? GSL.campus.routes.nodes : {};
+
+  /** True when the walking network has a way in to this place. */
+  function routable(id) {
+    return Object.keys(DOORS).some(function (n) { return DOORS[n].place === id && !DOORS[n].staffOnly; });
+  }
 
   var pinOf = function (id) { return pins.querySelector('.pin[data-id="' + id + '"]'); };
   var haloOf = function (id) { return pins.querySelector('[data-halo="' + id + '"]'); };
@@ -202,6 +215,7 @@
             '</ul>'
           : '') +
         '<p class="where"><b>How to find it</b>' + esc(place.where) + '</p>' +
+        (routable(place.id) ? '<button type="button" class="dir-btn">' + GSL.icons.DIRECTIONS + 'Directions</button>' : '') +
         (place.gps
           ? '<p class="coords"><b>Coordinates</b><span>' + esc(place.gps.replace(',', ', ')) + '</span></p>' +
             // "lat,lon" is already URL-safe, and Google Maps wants the comma literal.
@@ -225,7 +239,7 @@
     halo.classList.add('on');
     halo.classList.remove('hot');
 
-    info.innerHTML = cardHtml(place);
+    info.innerHTML = cardHtml(Object.assign({ id: id }, place));
     info.hidden = false;
     map.replayEntrance(info, function () { map.placeCard(canvas, pin, info, 18); });
 
@@ -248,6 +262,12 @@
     info.querySelector('.close').addEventListener('click', function () {
       clear();
       pin.focus();
+    });
+    var go = info.querySelector('.dir-btn');
+    if (go) go.addEventListener('click', function () {
+      clear();
+      router.to({ place: id });
+      if (!routeBar.hidden) routeBar.focus({ preventScroll: true });
     });
     markList();
   }
@@ -277,4 +297,36 @@
 
   map.pauseWhenOffscreen(canvas);
   markList();
+
+  // ---- directions and the assistant -----------------------------------------
+
+  var routeBar = document.getElementById('routeBar');
+  routeBar.tabIndex = -1;                 // focus lands here after Directions
+  router = GSL.route.init({
+    layer: canvas, bar: routeBar,
+    onRoute: function (points) {
+      if (points) setTimeout(function () { canvas.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }, 0);
+    }
+  });
+
+  var finder = GSL.search.create(GSL.campus);
+  // Same place and behaviour as on Makola: Ask ends the row of map controls (it
+  // floats at the bottom right on phones), and on a phone the assistant shrinks to
+  // its one-line bar when it shows a place or a route, so the map can be seen.
+  function wide() { return window.matchMedia('(min-width: 721px)').matches; }
+  var chat = GSL.chat.init({
+    finder: finder, router: router,
+    launcherIn: document.getElementById('mapTools') || document.body, panelIn: document.body,
+    show: function (row) {
+      if (!wide()) chat.minimize();
+      select(row.id);
+      canvas.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    },
+    onAnswer: function (a) { if (a.route && !wide()) chat.minimize(); },
+    // Opening the assistant closes the place card (one sheet at a time).
+    onState: function (state) { if (state === 'open' && (selected || activeNotice)) clear(); }
+  });
+
+  // Handles for the browser tests (tests/) and for checking routes in the console.
+  GSL.app = { router: router, finder: finder, chat: chat };
 }(window.GSL));

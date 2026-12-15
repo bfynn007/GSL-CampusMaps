@@ -35,8 +35,8 @@
   .node.from{stroke:#16a34a; stroke-width:5}
   .lbl{font:600 13px sans-serif; fill:#111; paint-order:stroke; stroke:#fff; stroke-width:3px; pointer-events:none}
 </style>
-<script src="../assets/data/makola.js" defer></script>
-<script src="../assets/data/makola-routes.js" defer></script>
+<script src="../assets/data/makola/places.js" defer></script>
+<script src="../assets/data/makola/routes.js" defer></script>
 </head>
 <body>
 <h1>Makola route editor</h1>
@@ -54,7 +54,7 @@
   <aside class="side">
     <div id="props"><p class="msg">Click a point or a link to edit it.</p></div>
     <hr>
-    <label for="out">Data file (copy over <code>assets/data/makola-routes.js</code>)</label>
+    <label for="out">Data file (copy over <code>assets/data/makola/routes.js</code>)</label>
     <textarea id="out" readonly></textarea>
     <p><button type="button" id="copy">Copy</button> <button type="button" id="reset">Discard my edits</button></p>
   </aside>
@@ -219,7 +219,7 @@ window.addEventListener('DOMContentLoaded', function () {
       '  edges: [', '    ' + edges.join(',' + nl + '    '), '  ]', '};', ''].join(nl);
   }
 
-  document.getElementById('copy').onclick = function () { out.select(); document.execCommand('copy'); say('Copied. Paste it over assets/data/makola-routes.js and commit.'); };
+  document.getElementById('copy').onclick = function () { out.select(); document.execCommand('copy'); say('Copied. Paste it over assets/data/makola/routes.js and commit.'); };
   document.getElementById('reset').onclick = function () { try { localStorage.removeItem(KEY); } catch (e) {} location.reload(); };
 
   say('Drag points to move them. Click one to edit. Your edits are kept in this browser until you copy them out.');

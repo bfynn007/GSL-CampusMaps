@@ -1,7 +1,7 @@
 /**
- * makola.geo.js -- geo-positioning for the Makola plan.
+ * makola/geo.js -- geo-positioning for the Makola plan.
  *
- * Maps between the plan's own 1512 x 1036 space (the space makola.js pins and
+ * Maps between the plan's own 1512 x 1036 space (the space makola/places.js pins and
  * shapes use) and latitude/longitude.
  *
  * How it was made: the compound outline was traced on satellite imagery and

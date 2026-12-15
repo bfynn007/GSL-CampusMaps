@@ -4,7 +4,8 @@ Interactive maps of the five Ghana School of Law campuses. A student opens the
 site, picks their campus, and finds the lecture hall, library, canteen or exam
 venue without having to ask anyone.
 
-Static HTML, CSS and JavaScript. No build step, no dependencies, no backend.
+Static HTML, CSS and JavaScript. The site runs without a build step or an
+application backend. It ships its routing libraries in `assets/vendor/`.
 
 ## Project documentation
 
@@ -14,7 +15,8 @@ Static HTML, CSS and JavaScript. No build step, no dependencies, no backend.
 
 ## Status
 
-All five campus maps are live.
+The site includes all five campus maps. See the release checks and field
+verification notes below before deploying.
 
 | Campus | Location | Classes | Map style | Building artwork |
 |---|---|---|---|---|
@@ -58,16 +60,28 @@ missing, so they do not raise the floor:
 
 ### Hosting
 
-Any static file host. There is no server-side code, no database, no API key and
-no environment configuration — upload the folder as it stands.
+The public site runs on a static file host. Publish the root HTML pages,
+`assets/`, `sw.js` and `manifest.webmanifest`. The Docker image includes
+the nginx configuration and public assets.
 
 The pages also open directly from disk over `file://`, which is why scripts are
 classic scripts rather than ES modules (see [Conventions](#conventions)).
 
 ### Development
 
-A text editor. Nothing is compiled, installed or generated, so there is no
-package manager, lockfile or toolchain to set up.
+Editing the site requires a text editor. Browser tests use Node.js and the
+Playwright version pinned in `tests/package-lock.json`.
+
+```sh
+cd tests
+npm ci
+npx playwright install chromium
+npm test
+```
+
+The suite starts a local static server. Set `BASE` to the URL of a running
+container or staging site to test the deployed configuration. Use HTTPS or
+loopback so the offline tests can register the service worker.
 
 ### Docker
 
@@ -101,6 +115,13 @@ configured domain over HTTPS. On the VPS:
 To deploy later changes, pull the updated branch and rerun
 `docker compose up -d --build`.
 
+Before releasing, run the browser suite against the Docker image and verify the
+five campus links, HTTPS and a fresh Makola offline visit on staging. Bump the
+cache version in `sw.js` whenever a precached file changes. The site no longer
+submits unanswered searches or Ask messages. Optional speech features use browser
+services. Review access and retention for any historical search log before
+reading or exporting it.
+
 ## Pages
 
 ```
@@ -128,20 +149,30 @@ assets/
     map.css                 the shared map shell               (all 5 map pages)
     map-makola.css          traced footprints, service layers  (Makola only)
     map-precinct.css        halos, landmark labels             (all but Makola)
+    directions.css          the flowing dashed route and the directions card  (all 5 map pages)
+    chat.css                the Ask button and the assistant panel           (all 5 map pages)
   js/
-    icons.js                inline SVG icon set
-    map-core.js             behaviour shared by all map pages
-    home.js                 pauses the hero animation off screen
-    campus-list.js          builds the campus directory
-    makola-map.js           the Makola page controller
-    precinct-map.js         the controller for all but Makola (one file, 4 pages)
+    core/                   shared by every page that needs it
+      icons.js              inline SVG icon set
+      map-core.js           behaviour shared by all map pages
+      geo.js                plan pixels to metres, from the campus's plan scale
+      offline.js            registers sw.js (Makola)
+    features/               the parts a map page switches on
+      search.js             finds places, rooms, class venues and services
+      route.js              walking directions and the dashed route line
+      chat.js               the assistant; builds its own Ask button and panel
+      voice.js              speaking and listening (browser built-ins)
+    pages/                  one controller per kind of page
+      home.js               pauses the hero animation off screen
+      campus-list.js        builds the campus directory
+      makola-map.js         the Makola page
+      precinct-map.js       KNUST, GIMPA, UPSA and ACCE (one file, 4 pages)
   data/
     campuses.js             the campus list on campuses.html
-    makola.js               Makola buildings, rooms and services
-    gimpa.js                GIMPA venues
-    knust.js                KNUST venues and landmark labels
-    upsa.js                 UPSA venues
-    acce.js                 ACCE venues
+    <campus>/places.js      that campus's places, plan size and scale, facilities
+    <campus>/routes.js      its walking network (draft; UPSA has none: one building)
+    makola/geo.js           Makola's calibrated plan-to-GPS model
+  vendor/                   ngraph.graph 20.0.1 and ngraph.path 1.5.0, with upstream license notices
   img/
     makola/ gimpa/ knust/   campus plans and building illustrations
     upsa/ acce/
@@ -160,10 +191,21 @@ building or fixing a room name means editing one data file and nothing else.
 | Coordinates | pixels in the plan's own space | percentages of the plan image |
 | Dropdown | searches buildings **and** rooms | lists venues |
 | Extras | clinic and washroom overlay layers | class times, photo, GPS link |
+| Directions | dashed route from `makola/routes.js` | dashed route from `<campus>/routes.js`; UPSA in words |
+| Assistant | yes | yes, about that campus's own places and facilities |
 
 GIMPA, KNUST, UPSA and ACCE are the same page driven by different data, so they
 share `precinct-map.js` and `map-precinct.css`. Makola is different enough to
-warrant its own controller, but still uses the shared shell.
+warrant its own controller, but still uses the shared shell. Directions,
+search and the assistant (`features/`) are shared by both: they read only
+`GSL.campus`, so a campus gets them by having the data.
+
+The assistant suggests and talks about only what the campus's data has:
+`services` (washrooms, clinic), `groups.food` (places to eat), `notices`
+(campus-wide facts such as GIMPA's washrooms) and the places themselves. A
+campus can set its examples and buttons in `assistant` (Makola does); otherwise
+they come from its places. Where a facility isn't in the data the assistant
+says so and never guesses.
 
 ### The `GSL` global
 
@@ -173,8 +215,11 @@ One global, `window.GSL`, is the whole public surface:
 |---|---|---|
 | `GSL.icons` | `icons.js` | the inline SVG icon set |
 | `GSL.campuses` | `data/campuses.js` | the campus list, for the directory |
-| `GSL.campus` | the one loaded `data/<campus>.js` | that page's places |
-| `GSL.map` | `map-core.js` | the shared map helpers |
+| `GSL.campus` | the one loaded `data/<campus>/places.js` (+ `routes.js`) | that page's places, plan, facilities and network |
+| `GSL.map` | `core/map-core.js` | the shared map helpers |
+| `GSL.geo` | `data/makola/geo.js` or `core/geo.js` | plan pixels to latitude and longitude, for distances |
+| `GSL.search`, `GSL.route`, `GSL.chat`, `GSL.voice` | `features/` | search, directions, the assistant, voice |
+| `GSL.app` | the page controller | the page's router, finder and assistant (used by the tests) |
 
 `GSL.map` exposes `esc`, `pinHtml`, `createDropdown`, `createLabelsToggle`,
 `placeCard`, `replayEntrance`, `pauseWhenOffscreen`, `delegatePlaceEvents` and
@@ -213,29 +258,41 @@ more than one map page in `map.css`.
 ## Adding a campus
 
 1. Drop the plan into `assets/img/<campus>/`.
-2. Copy `assets/data/gimpa.js` to `assets/data/<campus>.js` and replace the
-   places. `x` and `y` are percentages of the plan image; `r` sizes the halo.
-3. Copy `gimpa-campus-map.html`, change the title, the `<img class="plan">`
-   source, the landmark `viewBox` and the data file it loads.
-4. Add the campus to `assets/data/campuses.js` so it appears in the directory.
+2. Copy `assets/data/gimpa/places.js` to `assets/data/<campus>/places.js` and
+   replace the name, the plan size and the places. `x` and `y` are percentages
+   of the plan image; `r` sizes the halo. Set `plan.metresPerPixel` (measure a
+   known length on the plan, or compare GPS readings far apart) and list any
+   places to eat in `groups.food`.
+3. For directions, trace the roads and walkways in `assets/data/<campus>/routes.js`
+   (copy `gimpa/routes.js`: coordinates are plan pixels, one door per place,
+   `status: 'draft'` until walked). Leave the file out for words-only directions.
+4. Copy `gimpa-campus-map.html`, change the title, the `<img class="plan">`
+   source, the landmark `viewBox` and the data files it loads.
+5. Add the campus to `assets/data/campuses.js` so it appears in the directory.
    Leave `href` and `thumb` as `null` until the map is ready and the card
    renders as a "coming soon" placeholder instead of a dead link.
 
 ## Known gaps
 
-- The GIMPA building illustrations (`assets/img/gimpa/*.webp`, other than the
-  plan) have not been drawn yet, although five of the eight venues already
-  reference them. The details card detects the missing file and hides the
-  image, so the page is correct either way.
+- Makola's network is marked draft. Walk the routes flagged for a site check
+  and verify the entrance and stair information before marking them checked.
+- The walking networks for KNUST, GIMPA and ACCE are drafts traced along the
+  roads on the illustrated plans. They end at the place pins and have not been
+  walked; the directions card says so. Whether entrances have stairs is not
+  recorded there, so **No stairs** says it can't confirm a route.
+- Distances there come from a scale per plan: KNUST about 0.5 m and ACCE about
+  0.27 m per pixel (from GPS readings far apart), GIMPA about 0.21 m per pixel
+  (from parked cars; its GPS readings are too close together to give a scale).
+- On ACCE, some pins sit away from the building their description names (the
+  Library pin is in the trees north of the cross-shaped green-roofed building;
+  the Car Park pin is west of the visible car park). Routes end at the pins, so
+  check the pins on site.
+
+- GIMPA venue cards use text until building illustrations are available. Add a
+  venue's `shot` only after its image exists.
 - UPSA is one building, not a spread of them, so four of its five venues share
   the building's own `gps`. A coordinate cannot separate two floors; the floor
   and the side of the corridor live in `sub` and `where` instead. Pin positions
   are spread across the roof only to keep them legible.
 - Neither UPSA nor ACCE has building illustrations, so no venue there carries a
   `shot`; the card renders without an image until the artwork arrives.
-- In the page header, `.bar` sets its own vertical padding and so cancels the
-  horizontal padding `.wrap` would give it. The header content therefore sits
-  flush to the screen edge on phones and about 20px wider than the map box on
-  desktop. This is inherited from the original pages and was left as-is; giving
-  `.bar` `padding-top`/`padding-bottom` instead of the `padding` shorthand would
-  line the header up with the content below it.

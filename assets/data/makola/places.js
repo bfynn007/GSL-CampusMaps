@@ -24,7 +24,7 @@
  *          offers a next step instead of guessing.
  *
  * Step-free facts (which doors and floors can be reached without steps) live
- * with the doors in makola-routes.js.
+ * with the doors in makola/routes.js.
  *
  * services
  *   Emergency services get their own layer: one button each, their own colour,
@@ -39,6 +39,19 @@
 window.GSL = window.GSL || {};
 
 window.GSL.campus = {
+
+  name: 'Makola',
+
+  // What the assistant (features/chat.js) suggests and uses in its examples.
+  // Other campuses leave this out and get it worked out from their places.
+  assistant: {
+    knows: 'buildings, offices, washrooms and the clinic',
+    intro: ['Where do I pay fees?', 'Washrooms', 'Where is the library?', 'Take me to the Dome'],
+    suggest: ['Washrooms', 'Registry', 'Library', 'The Dome', 'Canteen', 'Clinic'],
+    at: 'the Canteen', from: 'the Dome', to: 'the canteen', where: 'the Registry',
+    helpDesk: { id: 'administration-block', label: 'Help Desk, ground floor', kind: 'room' },
+    helpDeskText: 'The <b>Help Desk</b> in the Administration Block may be able to tell you.'
+  },
 
   plan: { width: 1512, height: 1036 },
 
@@ -103,7 +116,7 @@ window.GSL.campus = {
       // Stores & Procurement (school, 2026-12-07): upper floor, at the BACK of the block (behind the
       // Main Washroom; from above the two share one roof). Reached only by the small path between
       // the Canteen and this block, then a stairs up. Upstairs the Stores Unit and the Procurement
-      // Unit face each other. See the 'stores-stairs' door in makola-routes.js.
+      // Unit face each other. See the 'stores-stairs' door in makola/routes.js.
       desc: 'Student washrooms on the ground floor. Behind them, on the upper floor, are the Stores Unit and the Procurement Unit, facing each other: take the small path between the Canteen and this block, then the stairs up.',
       rooms: ['Main Washroom, ground floor', 'Procurement Unit, upper floor, at the back of the block, opposite the Stores Unit, up the stairs from the path between the Canteen and this block', 'Stores Unit, upper floor, at the back of the block, opposite the Procurement Unit, up the stairs from the path between the Canteen and this block'],
       also: ['Toilet', 'Restroom', 'WC', 'Procurement', 'Stores']
@@ -113,7 +126,7 @@ window.GSL.campus = {
       hours: null,     // TODO: opening times not supplied yet
       name: 'Library & Academic Block', near: 'Administration Block', pin: [1020, 440],
       shape: '858,387 1062,386 1064,454 1036,468 1000,457 965,466 930,456 893,466 858,454',
-      desc: 'The main teaching and library building. This is a working label; the official building name is still to be confirmed.',
+      desc: 'The main teaching and library building. The main entrance is at the front of the first of its three hexagonal sections (left on the map), beside the Disability Access Path. This is a working label; the official building name is still to be confirmed.',
       rooms: [
         'HOD Offices, ground floor',
         'East Wing Washroom, ground floor, in the third (east) hexagonal section',
@@ -121,11 +134,12 @@ window.GSL.campus = {
         'IT Office (DTI), first floor of the third hexagonal section (third from the left on the map), up the stairs from the walkway between the second and third sections',
         'General Legal Council (GLC), second floor',
         'Main Library, third floor',
-        'Reading Room, third floor',
+        "Librarian's Office, third floor, the same floor as the Main Library",
+        'Reading Room, third floor, the same floor as the Main Library, up the stairs in the walkway between the second and third hexagonal sections',
         'West Wing Washroom, west end (left on the map) of the upper floors: stairs inside, or no stairs from the Disability Access Path',
         'Walkway to the Administration Block, first floor'
       ],
-      also: ['Library', 'Reading room', 'HOD', 'GLC', 'DTI', 'IT office', 'Part one', 'Classroom']
+      also: ['Library', 'Reading room', 'Librarian', 'HOD', 'GLC', 'DTI', 'IT office', 'Part one', 'Classroom']
     },
 
     'disability-path': {
@@ -140,7 +154,7 @@ window.GSL.campus = {
       hours: null,     // TODO: opening times not supplied yet
       name: 'Administration Block', near: 'Justice Fountain', pin: [835, 590],
       shape: '810,479 863,479 881,514 881,662 866,698 866,867 805,867 805,698 789,662 789,514',
-      desc: 'Registry and administrative services, with classrooms on the first floor.',
+      desc: 'Registry and administrative services, with classrooms on the first floor. A level walkway runs through the block between its many-sided front part and its long rectangular wing, from the side facing the Dome to the path by the Management Car Park.',
       rooms: [
         'Registry, ground floor',
         'Records, ground floor',
@@ -148,9 +162,9 @@ window.GSL.campus = {
         "Deputy Registrar's Office, ground floor",
         'Staff Common Room, ground floor',
         'Finance Unit, ground floor, in the long rectangular wing',
-        'Part Two Classroom, first floor',
+        'Part Two Classroom, first floor, up the stairs in the walkway between the two parts of the block',
         'Post Call Classroom, first floor',
-        'Hall, first floor, above the Finance Unit wing (short courses and events are sometimes held here)',
+        'Hall, first floor, above the Finance Unit wing, up the stairs in the walkway between the two parts of the block (short courses and events are sometimes held here)',
         'Walkway to the Library & Academic Block, first floor'
       ],
       also: ['Registry', 'Records', 'Finance', 'Admin', 'Part two', 'Post call']
@@ -176,7 +190,9 @@ window.GSL.campus = {
       name: 'The Dome', near: 'Justice Fountain', pin: [1001, 740],
       shape: '923,588 1079,589 1080,871 922,871',
       desc: 'The large domed building facing the fountain. Pre-Bar classes are held here.',
-      also: ['Dome', 'Pre-Bar', 'Prebar', 'Auditorium', 'Hall']
+      // 'Doom', 'Doum', 'Dom': what phone speech recognition often hears for "Dome" (user, 2026-12-14).
+      // Without them "to the doom" matched "Room" (Reading Room) by one letter.
+      also: ['Dome', 'Pre-Bar', 'Prebar', 'Auditorium', 'Hall', 'Doom', 'Doum', 'Dom']
     },
 
     'management-car-park': {
@@ -218,18 +234,19 @@ window.GSL.campus = {
    * lines as real student questions come in. Nothing is invented here.
    */
   ask: [
-    { say: ['pay fees', 'school fees', 'fees', 'bursar', 'accounts'], place: 'administration-block', room: 'Finance Unit, ground floor, in the long rectangular wing' },
+    { say: ['pay fees', 'school fees', 'fees', 'bursar', 'accounts', 'finance', 'finance unit', 'finance office'], place: 'administration-block', room: 'Finance Unit, ground floor, in the long rectangular wing' },
     { say: ['registry', 'register', 'registration', 'registrar', 'transcript', 'results', 'student records'], place: 'administration-block', room: 'Registry, ground floor' },
     { say: ['help desk', 'enquiries', 'information desk'], place: 'administration-block', room: 'Help Desk, ground floor' },
     { say: ['deputy registrar'], place: 'administration-block', room: "Deputy Registrar's Office, ground floor" },
     { say: ['staff room', 'common room'], place: 'administration-block', room: 'Staff Common Room, ground floor' },
-    { say: ['part 2', 'part two class', 'part two lecture'], place: 'administration-block', room: 'Part Two Classroom, first floor' },
+    { say: ['part 2', 'part two class', 'part two lecture'], place: 'administration-block', room: 'Part Two Classroom, first floor, up the stairs in the walkway between the two parts of the block' },
     { say: ['post call', 'postcall'], place: 'administration-block', room: 'Post Call Classroom, first floor' },
-    { say: ['short course', 'short courses', 'event', 'events', 'programme', 'program', 'hall above finance'], place: 'administration-block', room: 'Hall, first floor, above the Finance Unit wing (short courses and events are sometimes held here)' },
+    { say: ['short course', 'short courses', 'event', 'events', 'programme', 'program', 'hall above finance'], place: 'administration-block', room: 'Hall, first floor, above the Finance Unit wing, up the stairs in the walkway between the two parts of the block (short courses and events are sometimes held here)' },
     { say: ['part 1', 'part one class', 'part one lecture', 'first year'], place: 'library-block', room: 'Part One Classroom, first floor' },
     { say: ['library', 'books to borrow', 'study', 'reading'], place: 'library-block', room: 'Main Library, third floor' },
-    { say: ['quiet place to read', 'reading room'], place: 'library-block', room: 'Reading Room, third floor' },
+    { say: ['quiet place to read', 'reading room'], place: 'library-block', room: 'Reading Room, third floor, the same floor as the Main Library, up the stairs in the walkway between the second and third hexagonal sections' },
     { say: ['wifi', 'internet', 'it help', 'computer', 'password reset', 'dti'], place: 'library-block', room: 'IT Office (DTI), first floor' },
+    { say: ['librarian', 'chief librarian', 'library office', 'head librarian'], place: 'library-block', room: "Librarian's Office, third floor, the same floor as the Main Library" },
     { say: ['hod', 'head of department', 'lecturer office'], place: 'library-block', room: 'HOD Offices, ground floor' },
     { say: ['glc', 'general legal council', 'legal council'], place: 'library-block', room: 'General Legal Council (GLC), second floor' },
     { say: ['pre-bar', 'pre bar', 'prebar class', 'big hall', 'lecture hall'], place: 'the-dome' },

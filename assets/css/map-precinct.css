@@ -61,6 +61,7 @@
    Uses the same compact control language as the Makola service buttons, but
    opens a notice only: no pins or buildings are highlighted. */
 .svc-bar{position:absolute; top:21px; right:21px; z-index:20; display:flex; gap:8px}
+.map-tools .svc-bar{position:static}
 .svc-btn{
   display:flex; align-items:center; gap:8px;
   padding:8px 13px 8px 9px; font:inherit; font-size:13px; font-weight:650;
@@ -132,6 +133,8 @@
 /* ---------- narrow screens ---------- */
 @media(max-width:720px){
   .svc-bar{top:13px; right:13px}
+  .map-tools .svc-btn{border-radius:99px; padding:9px 14px}
+  .map-tools .svc-btn .label{display:inline}
   .svc-btn{padding:9px; border-radius:50%}
   .svc-btn .label{display:none}
   .info{max-height:64vh}

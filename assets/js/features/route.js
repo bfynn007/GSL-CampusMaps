@@ -10,13 +10,13 @@
  *   router.measure({ place: 'canteen' });   // distance only, nothing drawn
  *   router.clear();
  *
- * Where a route starts: the building picked in "From" (the Main Entrance until
+ * Where a route starts: the building picked in "From" (the campus's `routes.start`, the Main Entrance on Makola, until
  * the walker or the assistant picks another; clearing the route puts it back).
  * There is no live GPS position: the campus is too small for phone GPS to place
  * a walker reliably (school, 2026-12-07), so it was taken out.
  *
  * Step-free: only links and doors CONFIRMED step-free are used (`stepFree:
- * true` in makola-routes.js). If there is no such route, or the destination's
+ * true` in makola/routes.js). If there is no such route, or the destination's
  * access isn't known, no line is drawn and the card says so plainly. A normal
  * route is never drawn while Step-free is on.
  *
@@ -44,9 +44,11 @@
   // this much further away, so visitors are sent to the Main Washroom unless
   // they are already in, or right beside, that block.
   var INDOOR_EXTRA_M = 25;
-  var DEFAULT_START = 'gate';       // the Main Entrance
 
+  // Each campus's network names its own default start (`start`, a door id) and
+  // where to send someone the map can't help (`askAt`, a full sentence).
   var plan = GSL.campus.plan;
+  var ASK_AT = (GSL.campus.routes && GSL.campus.routes.askAt) || 'Please ask a member of staff.';
 
   /** An icon's markup, or '' if this icon set doesn't have it (never "undefined"). */
   function icon(name) { return (GSL.icons && typeof GSL.icons[name] === 'string') ? GSL.icons[name] : ''; }
@@ -55,10 +57,11 @@
 
   // ---- distances ------------------------------------------------------------
 
-  var KLAT = 111320, KLON = 111320 * Math.cos(5.5466 * Math.PI / 180);
+  var KLAT = 111320, KLON = 0;   // metres per degree; KLON depends on the campus's latitude
 
   /** Metres between two plan points, measured through the geo model. */
   function metres(a, b) {
+    if (!KLON) KLON = KLAT * Math.cos(GSL.geo.toLatLon(plan.width / 2, plan.height / 2)[0] * Math.PI / 180);
     var p = GSL.geo.toLatLon(a[0], a[1]);
     var q = GSL.geo.toLatLon(b[0], b[1]);
     return Math.hypot((p[0] - q[0]) * KLAT, (p[1] - q[1]) * KLON);
@@ -148,12 +151,24 @@
   function obstacles() {
     if (obstacleList) return obstacleList;
     var places = GSL.campus.places;
-    obstacleList = Object.keys(places).filter(function (id) { return !places[id].open || places[id].structure; }).map(function (id) {
+    // Only traced outlines block a line; a campus whose places are pins (x, y) has none.
+    obstacleList = Object.keys(places).filter(function (id) { return places[id].shape && (!places[id].open || places[id].structure); }).map(function (id) {
       var poly = parseShape(places[id].shape);
       var xs = poly.map(function (p) { return p[0]; }), ys = poly.map(function (p) { return p[1]; });
       return { id: id, poly: poly, box: [Math.min.apply(null, xs), Math.min.apply(null, ys), Math.max.apply(null, xs), Math.max.apply(null, ys)] };
     });
     return obstacleList;
+  }
+
+  /**
+   * A place's outline in plan space: its traced `shape`, or for a place marked
+   * only by a pin (x, y as percentages of the plan) a small square around it.
+   */
+  var PIN_HALF = 0.02;
+  function shapeOf(place) {
+    if (place.shape) return parseShape(place.shape);
+    var cx = place.x / 100 * plan.width, cy = place.y / 100 * plan.height, h = PIN_HALF * plan.width;
+    return [[cx - h, cy - h], [cx + h, cy - h], [cx + h, cy + h], [cx - h, cy + h]];
   }
 
   function parseShape(shape) {
@@ -313,8 +328,10 @@
 
     // A room with a door of its own (the IT Office, in the third section) is
     // reached only through that door: no other door is assumed to lead there
-    // without stairs.
-    if (target.place && !target.svc && forRoom && forRoom.length) {
+    // without stairs. A door marked `otherWaysIn` (the stairs in the Administration
+    // Block's walkway) is only the usual way up: the building's other ways in still count.
+    if (target.place && !target.svc && forRoom && forRoom.length &&
+        !forRoom.every(function (id) { return routes.nodes[id].otherWaysIn; })) {
       direct = direct.filter(function (id) { return (routes.nodes[id].rooms || []).indexOf(target.listing) >= 0; });
     }
 
@@ -334,14 +351,15 @@
 
 
   /** "the Administration Block", but "The Dome" stays as it is. */
-  function the(name) { return /^the /i.test(name) ? name : 'the ' + name; }
+  // "the Canteen", but "Lecture Hall 1" and "Canteen 2": a numbered name takes no "the".
+  function the(name) { return /^the /i.test(name) || /\s\d+[a-z]?$/i.test(name) ? name : 'the ' + name; }
 
   var polygons = null;
   function placePolygons() {
     if (polygons) return polygons;
     var places = GSL.campus.places;
     polygons = Object.keys(places).filter(function (id) { return !places[id].restricted; }).map(function (id) {
-      var poly = parseShape(places[id].shape);
+      var poly = shapeOf(places[id]);
       return { id: id, name: places[id].name, open: !!places[id].open, poly: poly, area: area(poly) };
     });
     return polygons;
@@ -601,9 +619,12 @@
     var origin = (routes.nodes[ids[0]] || {}).place;
     var left = origin && GSL.campus.places[origin] ? GSL.campus.places[origin].name : '';
     if (next.place && GSL.campus.places[next.place] && next.place !== origin) return GSL.campus.places[next.place].name;
+    // Nor the building whose walkway they are just coming out of.
+    var cameBy = i > 0 && edgeTag(routes, ids[i - 1], ids[i]).passage ? routes.nodes[ids[i - 1]].xy : null;
     var best = null;
     placePolygons().forEach(function (p) {
       if (p.name === left) return;
+      if (cameBy && polygonDistance(cameBy, p.poly) < 1) return;
       var d = polygonDistance(next.xy, p.poly) + (p.open ? 60 : 0);
       if (!best || d < best.d) best = { d: d, name: p.name };
     });
@@ -612,8 +633,36 @@
 
   // ---- the controller -------------------------------------------------------
 
+  /**
+   * A campus with no walkable network (UPSA: every GSL room is in one
+   * building): the same interface, but every answer is the place's own
+   * "how to find it" in words and nothing is drawn.
+   */
+  function wordsOnly() {
+    var places = GSL.campus.places;
+    function words(request) {
+      var place = places[request.place || request.parent];
+      if (!place) return { ok: false, kind: 'missing', text: 'That place isn’t on this map.' };
+      var name = request.room ? request.room.split(',')[0] + ' (' + place.name + ')' : place.name;
+      return { ok: false, kind: 'words', text: name + ': ' + (place.where || place.sub || '') };
+    }
+    function none() { return null; }
+    return {
+      wordsOnly: true,
+      to: words, measure: words, clear: none, current: none, startFrom: none, showing: none,
+      setStepFree: none, dropMessageStepFree: none,
+      rankService: function () { return { ok: false, recommended: null, stepFree: false, items: [], label: '', from: '', text: '' }; },
+      startAtPlace: function () { return ''; },
+      start: function () { return { name: '', source: '' }; },
+      stepFree: function () { return false; },
+      stepFreeSource: function () { return ''; },
+      startChoices: function () { return []; }
+    };
+  }
+
   function init(o) {
     var routes = GSL.campus.routes;
+    if (!routes) return wordsOnly();
     var places = GSL.campus.places;
     var NS = 'http://www.w3.org/2000/svg';
 
@@ -654,7 +703,7 @@
     // 'chat' (asked for in a message: that answer only, reset by the next
     // unrelated question or when the directions are closed).
     var stepFreeSource = '';
-    var startPick = DEFAULT_START;   // where routes start from (the building picked in From)
+    var startPick = routes.start;   // where routes start from (the building picked in From)
     var startSource = '';   // 'chat' when the assistant set From from the walker's message
     var stepsOpen = false;  // keep the step list open across refreshes
 
@@ -733,12 +782,17 @@
 
     /** Doors a walk from a picked building may leave by. */
     function exitsOf(placeId, fallback) {
-      var list = Object.keys(routes.nodes).filter(function (n) {
+      var all = Object.keys(routes.nodes).filter(function (n) {
         var node = routes.nodes[n];
-        return node.place === placeId && (node.kind === 'door' || node.kind === 'gate') && !node.staffOnly && !node.indoor &&
-          (!stepFree || doorStepFree(node) === true);
+        return node.place === placeId && (node.kind === 'door' || node.kind === 'gate') && !node.staffOnly && !node.indoor;
       });
-      return list.length || stepFree ? list : [fallback];
+      // A door kept for particular rooms (the Finance Unit, the stairs up to the Stores)
+      // is not where a walk from the building as a whole begins (school, 2026-12-14).
+      var general = all.filter(function (n) { return !routes.nodes[n].rooms; });
+      var list = general.length ? general : all;
+      if (!list.length) list = [fallback];
+      // A route with no stairs needs a confirmed way out as well as a way in.
+      return stepFree ? list.filter(function (n) { return doorStepFree(routes.nodes[n]) === true; }) : list;
     }
 
     /**
@@ -758,6 +812,7 @@
       var starts = [startId];
       var startPlace = routes.nodes[startId].place;
       if (startPlace) starts = exitsOf(startPlace, startId);
+      else if (stepFree && doorStepFree(routes.nodes[startId]) !== true) starts = [];
       if (!starts.length) return { noExit: true, start: start };
 
       var finder = ngraphPath.aStar(graph, { distance: function (a, b, link) { return link.data.m; } });
@@ -857,16 +912,16 @@
       if (!found.doors.length) {
         if (!stepFree) return { ok: false, kind: 'unmapped', text: 'Directions to ' + name + ' aren’t mapped yet.' };
         return found.reason === 'steps'
-          ? { ok: false, kind: 'steps', text: 'No route without stairs to ' + name + ': ' + (found.why || 'there are steps at the entrance') + '. Please ask at the Main Entrance.' }
-          : { ok: false, kind: 'unknown', text: 'No route confirmed free of stairs to ' + name + '. Please ask at the Main Entrance.' };
+          ? { ok: false, kind: 'steps', text: 'No route without stairs to ' + name + ': ' + (found.why || 'there are steps at the entrance') + '. ' + ASK_AT }
+          : { ok: false, kind: 'unknown', text: 'No route confirmed free of stairs to ' + name + '. ' + ASK_AT };
       }
       var result = solve(act, found.doors, false);
       if (result && result.noExit) {
-        return { ok: false, kind: 'no-exit', text: 'No route confirmed free of stairs from ' + the(startName()) + ' to ' + name + '. Please ask at the Main Entrance.' };
+        return { ok: false, kind: 'no-exit', text: 'No route confirmed free of stairs from ' + the(startName()) + ' to ' + name + '. ' + ASK_AT };
       }
       if (!result) {
         return stepFree
-          ? { ok: false, kind: 'unknown', text: 'No route confirmed free of stairs to ' + name + '. Please ask at the Main Entrance.' }
+          ? { ok: false, kind: 'unknown', text: 'No route confirmed free of stairs to ' + name + '. ' + ASK_AT }
           : { ok: false, kind: 'none', text: 'No open path to ' + name + ' right now.' };
       }
       var best = result.best, start = result.start;
@@ -879,7 +934,9 @@
       var steps = arrived ? [] : stepsFor(routes, best.ids, best.path, endName,
         { endAt: endDoor.endAt, leaving: leaving, endVia: endVia ? places[endVia].name : '', building: destination });
       // A door that leads on by stairs ("Climb the stairs ..."): its own last step.
-      if (steps.length && endDoor.arrive) steps.push({ text: endDoor.arrive, m: 0 });
+      // `arrive` is one sentence, or one per room the door leads to ({ 'Hall': '...' }).
+      var arrive = typeof endDoor.arrive === 'string' ? endDoor.arrive : (endDoor.arrive || {})[act.listing];
+      if (steps.length && arrive) steps.push({ text: arrive, m: 0 });
       // The total is the sum of the steps as shown, so they always agree.
       var total = steps.length ? steps.reduce(function (sum, s) { return sum + s.m; }, 0) : Math.round(best.m);
       var access = accessNote(act, endDoor);
@@ -966,8 +1023,10 @@
         ? '<span class="r-access ' + r.noteKind + '">' + (r.noteKind === 'ok' ? icon('CHECK') : '') + esc(r.note) + '</span>'
         : '<span class="r-access blank" aria-hidden="true">&nbsp;</span>';
       var inside = active.listing && active.room
-        ? '<span class="r-in">' + esc(active.listing) + ': ' + esc(roomPhrase(active.room)) + '</span>' : '';
+        ? '<span class="r-in">' + icon('PIN') + '<span><b>' + esc(active.listing) + '</b>: ' + esc(roomPhrase(active.room)) + '</span></span>' : '';
       var list = r.steps;
+      var draft = routes.status === 'draft' && !r.arrived
+        ? '<span class="r-route-status">Approximate route. Follow campus signs.</span>' : '';
       var steps = list.length
         ? '<details class="r-steps"' + (stepsOpen ? ' open' : '') + '><summary>Steps (' + list.length + ')</summary><ol>' +
           list.map(function (t) { return '<li>' + esc(t.text) + '</li>'; }).join('') + '</ol>' +
@@ -981,14 +1040,15 @@
         : '<span class="r-head"><b class="r-name" title="' + esc(heading + (sub ? ' ' + sub : '')) + '">' + esc(heading) +
           (sub ? ' <small>' + esc(sub) + '</small>' : '') + '</b>' +
           '<span class="r-meta">' + r.total + ' m &middot; ' + r.minutes + ' min</span></span>' +
-          access + inside + steps;
+          draft + access + inside + steps;
 
       say(body + optionsRow() + detour, active.urgent ? 'urgent' : '');
       placeTags(best.path[0], end, r.destination);
       // What to call it in a sentence: the listing when there is one ("the Bookshop in the Southern Student Services").
       var spoken = active.listing ? the(active.listing) + ' in ' + the(r.destination) : the(r.destination);
       announce(r.arrived ? 'Your route starts at ' + spoken + '.'
-        : (stepFree ? 'Route with no stairs' : 'Directions') + ' to ' + spoken + ': ' + r.total + ' metres, about ' + r.minutes + ' minute walk.');
+        : (stepFree ? 'Route with no stairs' : 'Directions') + ' to ' + spoken + ': ' + r.total + ' metres, about ' + r.minutes + ' minute walk.' +
+          (draft ? ' Approximate route. Follow campus signs.' : ''));
       guide({
         arrived: r.arrived, spoken: spoken,
         metres: r.total, minutes: r.minutes, steps: list, upstairs: !!(point && point.upstairs)
@@ -1136,16 +1196,16 @@
 
     /**
      * Close the directions: line, card and voice. From goes back to the Main
-     * Entrance (it was only for this route). Step-free stays as the walker set it
-     * and shows on the next card.
+     * Entrance (it was only for this route), and No stairs goes off: it was for
+     * this route too, and is ticked again for the next one if needed (school, 2026-12-14).
      */
     function clear() {
       if (heard && voiceOn()) GSL.voice.quiet();
       heard = null;
       active = null;
-      startPick = DEFAULT_START;
+      startPick = routes.start;
       startSource = '';
-      if (stepFreeSource === 'chat') setStepFreeState(false);     // a message's Step-free was for that route only
+      setStepFreeState(false);
       hideLine(); say('');
       announce('Directions closed.');
       if (o.onClear) o.onClear();

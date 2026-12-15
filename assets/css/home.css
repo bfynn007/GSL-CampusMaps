@@ -23,6 +23,7 @@ header{border-bottom:1px solid var(--line); background:var(--surface)}
 
 .hero{
   display:grid; align-items:center;
+  min-height:calc(100vh - 67px);
   min-height:calc(100svh - 67px);
   padding:clamp(40px,6vw,72px) 0;
 }

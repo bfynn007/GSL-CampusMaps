@@ -2,9 +2,9 @@
 //
 //   cd tests && node nobanner.e2e.mjs      (also part of npm test)
 //
-// Uses http://localhost:8088 by default (BASE to change): the service worker
-// only registers on https or localhost, not on 127.0.0.1.
+// Uses http://localhost:8088 by default. BASE can point to HTTPS or loopback.
 import { chromium } from 'playwright';
+import { URL as WebURL } from 'node:url';
 import { mkdirSync } from 'node:fs';
 
 const BASE = process.env.BASE || 'http://localhost:8088';
@@ -69,12 +69,14 @@ for (const width of [390, 768, 1280]) {
 {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const page = await context.newPage();
+  await page.goto(new WebURL('index.html', URL).href);
+  await page.evaluate(() => caches.open('unrelated-test-cache'));
   await page.goto(URL);
-  const sw = await page.evaluate(async () => {
-    const reg = await navigator.serviceWorker.ready;
-    return reg.active ? reg.active.scriptURL : null;
-  });
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller, null, { timeout: 15000 });
+  const sw = await page.evaluate(() => navigator.serviceWorker.controller.scriptURL);
   check('the service worker registers sw.js', /\/sw\.js$/.test(sw || ''), sw);
+  check('the service worker preserves other caches on the same origin',
+    await page.evaluate(() => caches.has('unrelated-test-cache')));
   const manifest = await page.evaluate(async () => {
     const link = document.querySelector('link[rel="manifest"]');
     const r = await fetch(link.href, { cache: 'no-store' });
@@ -86,17 +88,17 @@ for (const width of [390, 768, 1280]) {
   }));
   check('apple-touch-icon and theme-color are kept', kept.apple && kept.theme, kept);
 
-  await page.reload();                                   // now controlled by the service worker
-  await page.waitForFunction(() => navigator.serviceWorker.controller !== null, null, { timeout: 10000 }).catch(() => {});
-  await page.waitForTimeout(500);
   await context.setOffline(true);
   let offlineOk = false, detail = '';
   try {
-    await page.reload();
+    await page.goto(URL + '?offline-check=1');
     await page.waitForFunction(() => window.GSL && GSL.app && document.querySelector('.pin'), null, { timeout: 10000 });
-    offlineOk = await page.evaluate(() => document.querySelectorAll('.pin').length > 10 && !!document.querySelector('.layer img').complete);
+    offlineOk = await page.evaluate(() => document.querySelectorAll('.pin').length > 10 && document.querySelector('.layer img').naturalWidth > 0);
   } catch (e) { detail = String(e).slice(0, 200); }
   check('the page still loads offline after the first visit', offlineOk, detail);
+  const other = await context.newPage();
+  const otherCampus = await other.goto(new WebURL('gimpa-campus-map.html', URL).href).catch(() => null);
+  check('GIMPA never shows the Makola page offline', !otherCampus || !otherCampus.ok());
   await context.close();
 }
 

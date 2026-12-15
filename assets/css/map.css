@@ -43,7 +43,7 @@ header{
   background:rgba(244,239,228,.9); backdrop-filter:blur(12px);
   border-bottom:1px solid var(--line);
 }
-.bar{display:flex; align-items:center; gap:12px; padding:13px 0}
+.bar{display:flex; align-items:center; gap:12px; padding-block:13px}
 .back{
   display:flex; align-items:center; gap:6px; flex:none;
   padding:7px 11px 7px 8px; border-radius:9px; text-decoration:none;
@@ -149,6 +149,20 @@ main{padding:18px 0 60px}
   border:1px solid var(--line); border-radius:16px;
   padding:11px; box-shadow:var(--shadow-md);
 }
+/* ---------- the row of map controls above the plan (every campus) ----------
+   Facility buttons (Clinic, Washrooms) on the left and Ask on the right, the
+   same on every campus, so nothing sits over the map. On phones Ask floats at
+   the bottom right instead, and a row holding only Ask takes no space. */
+.map-tools{display:flex; align-items:center; gap:8px}
+.map-tools .svc-bar{flex:1 1 auto}
+.map-tools .svc-btn{flex:1 1 0; justify-content:center}
+@media(min-width:721px){
+  .map-tools{position:sticky; top:var(--header-h, 72px); z-index:40; margin:-11px -11px 10px; padding:11px; background:var(--surface); border-radius:16px 16px 0 0}
+  .map-tools .svc-bar{flex:0 0 auto}
+  .map-tools .svc-btn{flex:0 0 auto}
+  .map-tools .chat-launch{position:static; margin-left:auto; min-height:44px; padding:8px 16px; box-shadow:var(--shadow-md)}
+}
+@media(max-width:720px){ .map-tools.has-facilities{margin-bottom:10px} }
 .canvas{position:relative; border-radius:9px; overflow:hidden; background:#efe6e6}
 
 /* ---------- bouncing map pointers ----------
@@ -325,7 +339,7 @@ main{padding:18px 0 60px}
 
 /* ---------- narrow screens ---------- */
 @media(max-width:720px){
-  .bar{gap:9px; padding:11px 0}
+  .bar{gap:9px; padding-block:11px}
   .title h1{font-size:16px}
   .back span,.lbl-btn .label,.browse-btn .label{display:none}
   .lbl-btn,.browse-btn{padding:8px 10px; min-width:44px; justify-content:center}

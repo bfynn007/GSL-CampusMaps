@@ -158,7 +158,9 @@
     var candidates = [];
     Object.keys(places).forEach(function (id) {
       var place = places[id];
-      candidates.push({ row: placeRow(id, 0), names: [place.name], aliases: place.also || [] });
+      // Class venues ("Pre-Bar class", "room LS221") find the place they are held in.
+      var classes = (place.classes || []).map(function (c) { return [c.what, c.room].filter(Boolean).join(' '); });
+      candidates.push({ row: placeRow(id, 0), names: [place.name], aliases: (place.also || []).concat(classes) });
       (place.rooms || []).forEach(function (room) {
         candidates.push({ row: roomRow(id, room, 0), names: [room], aliases: [] });
       });
@@ -217,18 +219,25 @@
       ask.forEach(function (line) {
         var best = bestOf(line.say);
         if (!best.score) return;
+        // A phrase matched only through a typo ("doom" is one letter from "reading room")
+        // doesn't outrank a place matched exactly (the Dome's "Doom"): it competes
+        // like an everyday name instead.
+        var typo = best.weakest < 2;
         askRows(line).forEach(function (entry) {
-          keep(entry.row, 100 + Math.round(best.score / 10) + (entry.lead ? 1 : 0), best.weakest);
+          keep(entry.row, typo ? 32 + Math.round(best.score / 4) : 100 + Math.round(best.score / 10) + (entry.lead ? 1 : 0), best.weakest);
         });
-        if (line.nearest) keep(nearestRow(line), 112 + Math.round(best.score / 100), best.weakest);
+        if (line.nearest) keep(nearestRow(line), typo ? 33 + Math.round(best.score / 4) : 112 + Math.round(best.score / 100), best.weakest);
       });
 
       // 2. names and listings, then 3. everyday names
+      // A name matched only through a typo competes with everyday names, so an
+      // exact everyday name wins ("doom": the Dome, not "Reading Room").
       candidates.forEach(function (c) {
-        var best = bestOf(c.names);
-        if (best.score) { keep(c.row, 60 + Math.round(best.score / 4), best.weakest); return; }
-        best = bestOf(c.aliases);
-        if (best.score) keep(c.row, 30 + Math.round(best.score / 4), best.weakest);
+        var name = bestOf(c.names), alias = bestOf(c.aliases);
+        var byName = name.score ? (name.weakest < 2 ? 31 : 60) + Math.round(name.score / 4) : 0;
+        var byAlias = alias.score ? 30 + Math.round(alias.score / 4) : 0;
+        if (byName && byName >= byAlias) keep(c.row, byName, name.weakest);
+        else if (byAlias) keep(c.row, byAlias, alias.weakest);
       });
 
       return visible(Object.keys(found).map(function (k) { return found[k]; }), opts)

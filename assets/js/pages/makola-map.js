@@ -31,8 +31,7 @@
   var search = document.getElementById('q');
 
   /** The button on every details card that starts directions. */
-  var DIR_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-    '<path d="M3 11l18-8-8 18-2-8-8-2z"/></svg>';
+  var DIR_ICON = GSL.icons.DIRECTIONS;
   var DIR_BTN = '<button type="button" class="dir-btn">' + DIR_ICON + 'Directions</button>';
 
   var shapeOf = function (id) { return shapes.querySelector('[data-id="' + id + '"]'); };
@@ -77,7 +76,6 @@
   // ---- search: GSL.search ranks places, listings and service points ------------
 
   var finder = GSL.search.create(GSL.campus);
-  var missTimer = null;
 
   var selected = null;
   var svcSelected = null;
@@ -93,12 +91,7 @@
     rows = needle ? finder.query(search.value) : finder.idle();   // buildings only, when idle
     activeRow = -1;
 
-    // A search that finds nothing is reported (no personal details) once the
-    // student stops typing, so the gaps in the data can be filled.
-    clearTimeout(missTimer);
     if (!rows.length) {
-      var missed = search.value;
-      missTimer = setTimeout(function () { GSL.feedback.miss(missed, 'search'); }, 1500);
       list.innerHTML = '<li class="empty"><b>No match for &ldquo;' + esc(search.value.trim()) + '&rdquo;</b>' +
         'Try a building, an office such as Registry or Bookshop, or what you need, like &ldquo;pay fees&rdquo;.</li>';
       return;
@@ -884,8 +877,8 @@
 
   chat = GSL.chat.init({
     finder: finder, router: router,
-    launcher: document.getElementById('chatLaunch'),
-    panel: document.getElementById('chatPanel'),
+    launcherIn: document.getElementById('mapTools'),   // the Ask button ends the map's control row
+    panelIn: document.getElementById('side'),
     show: function (row) {
       if (!wide()) chat.minimize();
       pick(row.id, row.kind === 'room' ? row.label : '', row.svc || null);

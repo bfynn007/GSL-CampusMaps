@@ -22,9 +22,8 @@ async function freshPage(width = 390, height = 844, extra = {}) {
   const page = await context.newPage();
   page.errors = [];
   page.on('pageerror', (e) => page.errors.push(String(e)));
-  // The unanswered-question log (/_miss) only exists behind nginx; any other failed load is an error.
   page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) page.errors.push(m.text()); });
-  page.on('response', (r) => { if (r.status() >= 400 && !/\/_miss\b/.test(r.url())) page.errors.push(`${r.status()} ${r.url()}`); });
+  page.on('response', (r) => { if (r.status() >= 400) page.errors.push(`${r.status()} ${r.url()}`); });
   await page.goto(URL);
   await page.waitForFunction(() => window.GSL && GSL.app && document.querySelector('.pin'));
   return page;
@@ -54,6 +53,13 @@ const fromOnCard = (page) => page.evaluate(() => { const s = document.querySelec
   }));
   check('chat opens with the greeting and four suggestion chips', /^Hi! I can help/.test(st.greet) && st.chips === 4, st);
   check('no console errors when opening the chat', !page.errors.length, page.errors);
+  const reports = [];
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname.endsWith('/_miss')) reports.push(request.url());
+  });
+  await ask(page, 'what is the weather today');
+  check('unanswered chat questions are not reported and the greeting makes no logging claim',
+    !reports.length && !/questions.*saved/i.test(st.greet));
 
   // Even if the focus helper is missing (an old cached map-core.js), the chat still renders.
   const page2 = await freshPage(390, 844);
@@ -140,7 +146,14 @@ const fromOnCard = (page) => page.evaluate(() => { const s = document.querySelec
   check('chat: "Shortest walk with no stairs" is a step-free washroom, and the card says the same', /Shortest walk with no stairs/.test(tagged) && !/no confirmed/i.test(tagged) &&
     await page.evaluate(() => /Route with no stairs/.test(document.getElementById('routeBar').innerText)), tagged);
   const r2 = await ask(page, 'nearest washroom from the services block');
-  check('no step-free washroom from the Services Block: says so and names the shortest walk overall', /No washroom confirmed free of stairs/.test(r2.text) && /shortest walk overall is to the/.test(r2.text), r2.text);
+  const fromServices = await page.evaluate(() => ({
+    card: document.getElementById('routeBar').innerText,
+    drawn: !!GSL.app.router.current()
+  }));
+  check('No stairs: the nearest washroom still needs a confirmed exit from the Services Block',
+    /No washroom confirmed free of stairs from the Services Block/.test(r2.text) &&
+    /No route confirmed free of stairs from the Services Block/.test(fromServices.card) &&
+    !fromServices.drawn, { reply: r2.text, ...fromServices });
   await page.context().close();
 }
 

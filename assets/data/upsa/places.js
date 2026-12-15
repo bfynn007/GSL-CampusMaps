@@ -26,6 +26,12 @@ window.GSL = window.GSL || {};
 
 window.GSL.campus = {
 
+  name: 'UPSA',
+
+  // The plan image's size in pixels. No scale: every GSL room here is in one
+  // building, so directions are given in words.
+  plan: { width: 1254, height: 1254 },
+
   places: {
     'lecture-hall-1': {
       name: 'Lecture Hall 1',
@@ -70,6 +76,15 @@ window.GSL.campus = {
       x: 48.0, y: 19.0, r: '16%',
       where: 'The parking bays at the north end of the site, immediately outside the building.',
       gps: '5.66283,-0.16752'
+    }
+  },
+
+  // Places to eat, shown together when someone asks about food (`about` restates `where`).
+  groups: {
+    food: {
+      members: [
+        { place: 'canteen', about: 'On the ground floor, in from the entrance steps on the south side of the building. The lecture halls are one floor up.' }
+      ]
     }
   },
 

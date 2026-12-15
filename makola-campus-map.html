@@ -16,20 +16,19 @@
 <link rel="stylesheet" href="assets/css/map-makola.css">
 <link rel="stylesheet" href="assets/css/directions.css">
 <link rel="stylesheet" href="assets/css/chat.css">
-<script src="assets/js/icons.js" defer></script>
-<script src="assets/js/map-core.js" defer></script>
-<script src="assets/data/makola.js" defer></script>
-<script src="assets/data/makola-routes.js" defer></script>
+<script src="assets/js/core/icons.js" defer></script>
+<script src="assets/js/core/map-core.js" defer></script>
+<script src="assets/data/makola/places.js" defer></script>
+<script src="assets/data/makola/routes.js" defer></script>
 <script src="assets/vendor/ngraph.graph.min.js" defer></script>
 <script src="assets/vendor/ngraph.path.min.js" defer></script>
-<script src="assets/js/makola.geo.js" defer></script>
-<script src="assets/js/search.js" defer></script>
-<script src="assets/js/route.js" defer></script>
-<script src="assets/js/feedback.js" defer></script>
-<script src="assets/js/voice.js" defer></script>
-<script src="assets/js/chat.js" defer></script>
-<script src="assets/js/offline.js" defer></script>
-<script src="assets/js/makola-map.js" defer></script>
+<script src="assets/data/makola/geo.js" defer></script>
+<script src="assets/js/features/search.js" defer></script>
+<script src="assets/js/features/route.js" defer></script>
+<script src="assets/js/features/voice.js" defer></script>
+<script src="assets/js/features/chat.js" defer></script>
+<script src="assets/js/core/offline.js" defer></script>
+<script src="assets/js/pages/makola-map.js" defer></script>
 </head>
 <body class="campus-makola">
 
@@ -114,7 +113,7 @@
     <div class="map-col">
       <div class="stage">
         <!-- Map controls sit in their own row (sticky on wider screens), so none of them cover a pin or its name. -->
-        <div class="map-tools" id="mapTools">
+        <div class="map-tools has-facilities" id="mapTools">
           <div class="svc-bar">
             <button class="svc-btn clinic" id="btnClinic" type="button" aria-pressed="false" title="Show the campus clinic">
               <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -132,12 +131,6 @@
               <span class="label">Washrooms</span>
             </button>
           </div>
-          <button class="chat-launch" id="chatLaunch" type="button" aria-expanded="false" aria-controls="chatPanel" aria-label="Ask about the campus">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.5-4.9A8 8 0 1 1 21 12z"/>
-            </svg>
-            <span>Ask</span>
-          </button>
         </div>
         <div class="canvas" id="canvas">
           <!-- .layer crops the plan's empty margin while keeping every
@@ -161,29 +154,6 @@
       <div class="notes">
         <section class="route-bar" id="routeBar" aria-label="Directions" hidden></section>
       </div>
-      <section class="chat-panel" id="chatPanel" role="dialog" aria-labelledby="chatTitle" hidden>
-        <div class="chat-head">
-          <h2 id="chatTitle">Ask about the campus</h2>
-          <button type="button" class="chat-peek" aria-label="Show the whole conversation"></button>
-          <button type="button" class="chat-min" aria-label="Make the assistant smaller" title="Make smaller">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
-          </button>
-          <button type="button" class="chat-speak" aria-pressed="false" aria-label="Read answers aloud" title="Read answers aloud" hidden>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5L6 9H3v6h3l5 4V5z"/><path class="wave" d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>
-          </button>
-          <button type="button" class="chat-close" aria-label="Close the assistant">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
-          </button>
-        </div>
-        <div class="chat-log" role="log" aria-live="polite"></div>
-        <form class="chat-form" autocomplete="off">
-          <input type="text" aria-label="Your question" placeholder="e.g. Where do I pay fees?" maxlength="200">
-          <button type="button" class="chat-mic" aria-label="Ask by voice" aria-pressed="false" title="Ask by voice" hidden>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
-          </button>
-          <button type="submit">Send</button>
-        </form>
-      </section>
     </aside>
   </main>
 </div>

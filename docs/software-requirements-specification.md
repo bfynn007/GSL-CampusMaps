@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Document | GSL Campus Maps, Software Requirements Specification |
-| Version | 1.3 (draft for review) |
+| Version | 1.4 (draft for review) |
 | Date | 30 November 2026 |
 | Prepared by | Bismark Mensah Fynn, Infrastructure Architect / Campus IT Support, Digital Transformation and Innovation (DTI) |
 | Product | GSL Campus Maps, live at https://maps.gslaw.edu.gh/ |
@@ -17,6 +17,7 @@
 | 1.1 | 30 November 2026 | "No stairs" replaces "Step-free" in the interface; Whole map button restored; spoken answers limited to the route summary; library entrances (IT Office door, Disability Access Path used only for routes with no stairs); assistant docking at 1180 px removed |
 | 1.2 | 8 December 2026 | Administrator portal, published events and location updates removed |
 | 1.3 | 8 December 2026 | GPS live location removed: routes start from the building picked in **From** or named to the assistant; no wording suggests the map knows where the visitor is. Stores and Procurement Units reached by the stairs off the path beside the Canteen |
+| 1.4 | 8 December 2026 | The assistant, search, directions with the flowing dashed route, and voice on every campus map. Draft walking networks for KNUST, GIMPA and ACCE; UPSA directions in words. Assistant answers only from each campus's own data. Assets reorganised into `js/core`, `js/features`, `js/pages` and `data/<campus>/` |
 
 ---
 
@@ -31,7 +32,7 @@ This document specifies the requirements of GSL Campus Maps, the wayfinding plat
 GSL Campus Maps lets students, staff and visitors find lecture venues, offices and essential services on any GSL campus before or during a visit. The product has three parts:
 
 1. **The public maps.** A landing page, a campus directory and five interactive campus maps.
-2. **The Makola assistant.** Walking directions, search, a rule-based chat assistant ("Ask") and voice, on the Makola map only.
+2. **The campus assistant and directions.** Walking directions with a flowing dashed route, search, a rule-based chat assistant ("Ask") and voice, on every campus map. Offline use is on the Makola map only.
 3. **The deployment.** A container setup that serves the site over HTTPS on the school's domain.
 
 Out of scope: a native Android or iOS app, live room availability or occupancy, GPS or indoor positioning, and any generative AI service. The Makola campus is too small for phone GPS to tell one building from the next, so the map does not use the device's location.
@@ -46,8 +47,9 @@ Out of scope: a native Android or iOS app, live room availability or occupancy, 
 | Traced map | The map style used by Makola: polygon footprints in the plan's own pixel space |
 | Service layer | A set of points of one kind on the Makola map (Clinic, Washrooms) |
 | No stairs | The route option (called "Step-free" in earlier versions and in the code, `stepFree`) that uses only doors and links confirmed as free of stairs and steps |
-| From | The starting place of a Makola route: a building picked in the directions card or named to the assistant. Default: Main Entrance |
-| Assistant | The Ask panel on the Makola map; replies are fixed sentences filled from campus data |
+| From | The starting place of a route: a building picked in the directions card or named to the assistant. Each campus sets its default (`routes.start`); on Makola, the Main Entrance |
+| Assistant | The Ask panel on every campus map; replies are fixed sentences filled from that campus's data |
+| Walking network | A campus's points, links and doors (`data/<campus>/routes.js`) that routes follow |
 
 ### 1.4 References
 
@@ -60,7 +62,7 @@ Out of scope: a native Android or iOS app, live room availability or occupancy, 
 
 ### 1.5 Relationship to the project brief
 
-The project brief lists turn-by-turn navigation as out of scope. It now exists in limited form as Makola walking directions. This specification describes the product as delivered, so it supersedes the brief on that point. An administrative content-management system remains out of scope. The brief's goals, users and success criteria still apply.
+The project brief lists turn-by-turn navigation as out of scope. It now exists in limited form as walking directions on the campus maps. This specification describes the product as delivered, so it supersedes the brief on that point. An administrative content-management system remains out of scope. The brief's goals, users and success criteria still apply.
 
 ### 1.6 Document conventions
 
@@ -84,16 +86,12 @@ The public maps are a static website: HTML, CSS and plain JavaScript, with no bu
               v
    site (nginx)
    static files
-   /_miss reports (no IP address)
-              |
-              v
-   search_logs volume
 ```
 
 | Component | Technology | Role |
 |---|---|---|
 | Public site | Static HTML, CSS, ES5 JavaScript | All campus maps, search, directions, assistant, offline cache |
-| `site` container | nginx on Alpine | Serves the static files; accepts unanswered-question reports |
+| `site` container | nginx on Alpine | Serves the static files |
 | `proxy` container | Caddy 2 | HTTPS certificate; passes every request to `site` |
 | Hosting | OVHcloud VPS, Cloudflare DNS | Runs the two containers |
 
@@ -102,8 +100,8 @@ The public maps are a static website: HTML, CSS and plain JavaScript, with no bu
 1. Show a directory of all five campuses and open any campus map.
 2. Show each campus as an interactive map with selectable places and a details card.
 3. Find places by name, room, service or everyday wording.
-4. Give walking directions across the Makola campus from a starting place the visitor chooses, with a **No stairs** option.
-5. Answer common campus questions in the Makola assistant, by typing or voice.
+4. Give walking directions across a campus from a starting place the visitor chooses, with a **No stairs** option: a dashed route on Makola, KNUST, GIMPA and ACCE, and words on UPSA (one building).
+5. Answer common campus questions in the assistant on every campus map, by typing or voice.
 6. Keep working with no network connection once visited (Makola).
 7. Record which questions the map could not answer, without identifying the asker.
 
@@ -114,7 +112,7 @@ The public maps are a static website: HTML, CSS and plain JavaScript, with no bu
 | Student | Find the lecture venue, library, canteen, exam venue; do it on a phone, often with weak signal | Low to medium |
 | Staff | Find offices and services; direct visitors | Low to medium |
 | Visitor or service provider | Reach a named office or the clinic | Low |
-| Maintainer (DTI) | Edit campus data and walking paths; deploy; read unanswered questions | High |
+| Maintainer (DTI) | Edit campus data and walking paths; deploy | High |
 
 ### 2.4 Operating environment
 
@@ -142,7 +140,8 @@ The public maps are a static website: HTML, CSS and plain JavaScript, with no bu
 
 - Campus names, class venues and coordinates come from the school's verified class-venue list. The map is only as accurate as that list.
 - The Makola plan was calibrated to latitude and longitude so that route distances are real metres.
-- The Makola walking network is a draft drawn from the plan and still needs to be walked on site.
+- The Makola walking network is a draft drawn from the plan and still needs to be walked on site. The KNUST, GIMPA and ACCE networks are drafts traced along the roads on the illustrated plans, ending at the place pins.
+- Distances on KNUST, GIMPA and ACCE come from a scale per plan (`plan.metresPerPixel`): KNUST 0.5 and ACCE 0.27 from GPS readings far apart, GIMPA 0.21 from parked cars on the plan.
 - Links to external locations use Google Maps.
 - Voice input uses the browser's speech recognition, which in Chrome sends audio to the browser maker's service.
 - HTTPS certificates are obtained and renewed by Caddy. Cloudflare must be in DNS-only mode until the first certificate is issued, then may proxy with SSL mode Full (strict).
@@ -159,7 +158,7 @@ The public maps are a static website: HTML, CSS and plain JavaScript, with no bu
 |---|---|---|
 | UI-1 | The site shall have a landing page (`index.html`), a campus directory (`campuses.html`) and one map page per campus (`makola`, `gimpa`, `knust`, `upsa`, `acce` + `-campus-map.html`). | M |
 | UI-2 | Every page shall be usable on a phone-width screen and a desktop screen. On narrow screens, place details shall appear as a bottom sheet; on larger screens as a pop-up beside the pin. | M |
-| UI-3 | The Makola assistant shall open as a floating panel and shrink to a one-line bar when it draws a route on a narrow screen. It shall not cover the place pop-up. | S |
+| UI-3 | The assistant shall open as a floating panel and shrink to a one-line bar when it draws a route on a narrow screen. It shall not cover the place pop-up. | S |
 | UI-6 | The Makola map shall be the same size and shape (square, in the shared 900 px column) as the other campus maps. Directions shall sit below the map, and that area shall be hidden while it is empty. | S |
 | UI-4 | Animations shall stop when off screen and shall respect the visitor's reduced-motion setting. | M |
 
@@ -182,7 +181,6 @@ The public maps are a static website: HTML, CSS and plain JavaScript, with no bu
 
 | Endpoint | Served by | Purpose |
 |---|---|---|
-| `GET /_miss?c=<campus>&s=<source>&q=<text>` | site | Unanswered-question report; returns 204 |
 | `GET /sw.js` | site | Always revalidated |
 
 All traffic shall use HTTPS in production.
@@ -222,9 +220,9 @@ All traffic shall use HTTPS in production.
 | SRCH-4 | It shall tolerate typos (one slip in a 4 to 6 letter word, two in a longer word), ignore filler words and accept a half-typed last word. | M |
 | SRCH-5 | Every result shall come from campus data. Search shall never return free text or a place that does not exist. | M |
 | SRCH-6 | With an empty box the dropdown shall list every building. | S |
-| SRCH-7 | A query with no match shall be reported as an unanswered question (see FB-1). | M |
+| SRCH-7 | A query with no match shall show suggestions in the browser (see FB-1). | M |
 
-#### 3.2.4 Directions (RT), Makola
+#### 3.2.4 Directions (RT)
 
 | ID | Requirement | Pri |
 |---|---|---|
@@ -235,7 +233,7 @@ All traffic shall use HTTPS in production.
 | RT-5 | No wording shall suggest that the map knows where the visitor is: no "nearest to you", "you are here" or "you have arrived". Distances shall be given from the **From** place, which shall be named. When the destination is the **From** building, the card shall say "Your route starts at X". | M |
 | RT-6 | A route line shall never cross a building. A route that starts at a building shall leave through whichever of that building's own entrances gives the shortest walk. | M |
 | RT-7 | Step wording shall name only buildings and places from campus data, never working door or path labels. The first step shall give a frame of reference (for example, a landmark on the left). | M |
-| RT-8 | **No stairs** shall use only doors and links marked `stepFree: true`. If no such route exists, or a door's access is unknown, no line shall be drawn and the card shall say so, give the reason where the data has one (for example, the IT Office is up the stairs with no lift or ramp), name the next step to take (ask at the Main Entrance) and offer a button for the route with stairs. A normal route shall never be drawn while No stairs is on. The assistant shall also understand "step free", "stair free", "stress free", "no stairs", "wheelchair" and "ramp". | M |
+| RT-8 | **No stairs** requires a confirmed stair-free exit at the chosen start, a confirmed stair-free entrance at the destination and walking links marked step-free. If either end or the path cannot be confirmed, the map shall explain why and offer the regular route as an explicit choice. The assistant shall understand "step free", "stair free", "stress free", "no stairs", "wheelchair" and "ramp". | M |
 | RT-9 | A washroom request shall compare every washroom from the **From** place and draw the shortest walk, counting the upstairs West Wing Washroom as 40 m further and the ground-floor East Wing Washroom as 25 m further unless the route starts in that building. No stairs shall leave out upstairs points. Lists shall label the choice **Shortest walk**, **Shortest walk with no stairs** or **Suggested**. | S |
 | RT-10 | Links tagged `avoid` shall never be used. Links tagged `needsSiteCheck` (drawn where the plan is too tight to be sure where people walk) shall be used in all routes, including No stairs routes because all outdoor paving is level, and shall be listed for checking on site. | M |
 | RT-14 | A door marked `accessOnly` (the Disability Access Path into the Library & Academic Block) shall be used only for No stairs routes and for the places it serves (the West Wing Washroom and the path itself). Ordinary routes to the rest of the building shall use its other entrances. | M |
@@ -243,9 +241,9 @@ All traffic shall use HTTPS in production.
 | RT-16 | The Stores Unit and the Procurement Unit, on the upper floor at the back of the Main Washroom & Stores Block, facing each other, shall be reached along the small path between the Canteen and the block, ending at the foot of the stairs there. The last step shall say to climb the stairs, and the card shall say the units are upstairs. **No stairs** shall say there is no route without stairs. The Main Washroom shall keep its own door. | M |
 | RT-11 | While the network is marked `status: 'draft'`, the route card shall say that paths are still being checked. | M |
 | RT-12 | A **Speak directions** option shall read the route summary and its first step when the route is drawn, using the device's own voice. There shall be no turn-by-turn speech as the visitor walks. While it is on, the assistant shall not also read the route. | S |
-| RT-13 | An emergency request shall draw the route to the Clinic at once, using the steps of that route. | M |
+| RT-13 | Medical emergency messages shall advise getting immediate help and show the mapped Clinic route for people who can safely walk. Fire messages shall advise contacting emergency services and clear the current route. | M |
 
-#### 3.2.5 Campus assistant (CHAT), Makola
+#### 3.2.5 Campus assistant (CHAT)
 
 | ID | Requirement | Pri |
 |---|---|---|
@@ -275,7 +273,7 @@ All traffic shall use HTTPS in production.
 | ID | Requirement | Pri |
 |---|---|---|
 | OFF-1 | After one online visit, the Makola page, its data, scripts, styles, plan image and icons shall work with no network, including search and directions. | M |
-| OFF-2 | Code, styles and data shall be fetched from the network first and from the cache only when offline. Images shall be served from the cache first. This keeps a phone from running files from two releases together. | M |
+| OFF-2 | The Makola page and its assets shall use the network first and fall back to a versioned Makola cache. Other campus URLs shall never fall back to Makola. | M |
 | OFF-3 | A release that changes any precached file shall change `VERSION` in `sw.js`, which removes the old cache. | M |
 | OFF-4 | `sw.js` shall always be revalidated by the server. | M |
 | OFF-5 | A web app manifest shall let the Makola map be installed to a phone's home screen in standalone mode. | S |
@@ -284,11 +282,7 @@ All traffic shall use HTTPS in production.
 
 | ID | Requirement | Pri |
 |---|---|---|
-| FB-1 | When search or the assistant cannot answer, the page shall report the campus, the source (search or chat) and the question. | M |
-| FB-2 | Before sending, the page shall blank email addresses and long numbers and trim the text to 80 characters. Questions under 3 characters shall not be sent. Each question shall be sent once per visit, and nothing shall be sent while offline. | M |
-| FB-3 | The report shall carry no location, device details or cookies. The server shall record it without the sender's IP address. | M |
-| FB-4 | The server shall accept at most 60 reports per minute (burst 30), answer excess with HTTP 429 and not log them. | M |
-| FB-5 | Maintainers shall be able to read the log with `tools/read-search-misses.py`. | S |
+| FB-1 | Search and assistant questions shall remain in the browser. Use examples volunteered during user testing to improve aliases. | M |
 
 #### 3.2.9 Maintenance (MNT)
 
@@ -332,13 +326,13 @@ All traffic shall use HTTPS in production.
 |---|---|---|
 | SEC-1 | `.env` shall not be committed. | M |
 | SEC-2 | The product shall not read the visitor's position (HW-1). Voice shall not be recorded by the product; where the browser's own service processes speech, the assistant shall say so. | M |
-| SEC-3 | The unanswered-question log shall carry no IP address. Because free text can still identify someone, the log shall be treated as potentially sensitive. | M |
+| SEC-3 | The production site shall discard requests from old clients to the retired feedback endpoint without writing them to its access log. Historical logs shall be treated as potentially sensitive. | M |
 
 #### 3.3.5 Reliability and availability
 
 | ID | Requirement | Pri |
 |---|---|---|
-| REL-1 | Log and certificate data shall live on named volumes that survive normal updates. | M |
+| REL-1 | Caddy certificate data shall live on a named volume that survives normal updates. | M |
 | REL-2 | Containers shall restart automatically unless stopped. | M |
 | REL-3 | An availability target for the public maps shall be agreed with the tech lead. | P |
 
@@ -350,7 +344,7 @@ All traffic shall use HTTPS in production.
 | MAINT-2 | Shared map behaviour shall live in `map-core.js` and `map.css`; a stylesheet for one variant shall override only a few shared values. | S |
 | MAINT-3 | Stylesheets shall load most-general first: `base.css`, then `map.css`, then the Makola or precinct stylesheet. | M |
 | MAINT-4 | Deployment shall be repeatable with `docker compose up -d --build`. | M |
-| MAINT-5 | Browser tests under `tests/` shall cover the Makola page, routing, voice, layout and removals (section 4). | S |
+| MAINT-5 | Browser tests under `tests/` shall cover the Makola page, routing, voice, layout, removals and the four precinct campuses (section 4). | S |
 
 ### 3.4 Data requirements
 
@@ -361,19 +355,20 @@ All traffic shall use HTTPS in production.
 | Position | `pin` and polygon `shape`, in the plan's 1512 x 1036 space | `x`, `y` and halo size `r`, as percentages of the plan |
 | Description | `desc`, `rooms`, `also` (extra search terms) | `sub`, `where`, `classes` (what and room), `gps` ("lat,lon"), `shot` (photo) |
 | Flags | `open` (walkable open ground), `structure`, `restricted`, `hazard`, `audience` (public, student, staff), `hours` (null when unknown) | none beyond display fields |
-| Extras | `services` (clinic, washroom), `groups` (for example food), `ask` (student phrase to place table) | `landmarks` (roads that orient the visitor, no card) |
+| Extras | `services` (clinic, washroom), `groups` (for example food), `ask` (student phrase to place table), `assistant` (its example places and buttons) | `landmarks` (roads that orient the visitor, no card), `groups.food`, `notices` (campus-wide facts) |
+| Campus | `name`, `plan` (width and height) | `name`, `plan` (width, height and `metresPerPixel`) |
 
-**Walking network** (`assets/data/makola-routes.js`): points, links and doors, with per-link and per-door stairs values (`stepFree`: true, false or unknown), `avoid`, `needsSiteCheck`, `passage`, `along`, `rooms`, `floor`, `accessOnly`, `noStairsFree`, `endAt`, `arrive` and `access` tags, and a `status` of `draft` or `checked`.
+**Walking network** (`assets/data/<campus>/routes.js`; none for UPSA), with `start` (the default From door) and `askAt` (where to send someone the map can't help): points, links and doors, with per-link and per-door stairs values (`stepFree`: true, false or unknown), `avoid`, `needsSiteCheck`, `passage`, `along`, `rooms`, `floor`, `accessOnly`, `noStairsFree`, `endAt`, `arrive` and `access` tags, and a `status` of `draft` or `checked`.
 
 ### 3.5 Current content
 
 | Campus | Style | Places | Notes |
 |---|---|---|---|
 | Makola | Traced | 16 | Two service layers (Clinic, Washrooms), 30 student phrases in `ask`, 2 restricted or hazard places, directions, assistant, offline |
-| GIMPA | Precinct | 8 | Building illustrations not yet drawn |
-| KNUST | Precinct | 3 | Three building illustrations drawn |
-| UPSA | Precinct | 5 | One building; four venues share its coordinate |
-| ACCE | Precinct | 6 | No building illustrations planned |
+| GIMPA | Precinct | 8 | Draft walking network, two places to eat, washroom notice, directions, assistant. Building illustrations not yet drawn |
+| KNUST | Precinct | 3 | Draft walking network, directions, assistant. Three building illustrations drawn |
+| UPSA | Precinct | 5 | One building; four venues share its coordinate. Directions in words, assistant |
+| ACCE | Precinct | 6 | Draft walking network, directions, assistant. No building illustrations planned |
 
 ---
 
@@ -382,6 +377,7 @@ All traffic shall use HTTPS in production.
 | Area | How it is checked |
 |---|---|
 | Makola page, search, cards, chat | `tests/makola.e2e.mjs`, `tests/round2.e2e.mjs`, `tests/nobanner.e2e.mjs` (Playwright, site on port 8088) |
+| KNUST, GIMPA, UPSA, ACCE: assistant wording, facilities, networks, dashed route, words-only UPSA | `tests/campuses.e2e.mjs` |
 | Routing, No stairs, library entrances, building crossings | `tests/routing.e2e.mjs`; `tests/audit.mjs` (every start against every destination: totals, crossings, sample steps) |
 | Voice | `tests/voice.e2e.mjs` (simulated speech only: summary-only replies, metres spoken in words) |
 | Whole map, view limits, hint lines removed | `tests/removals.e2e.mjs` |
@@ -410,7 +406,9 @@ Run the tests from `tests/` after `npm install`, with the site served locally (f
 | 7 | Left and right in descriptions are given as seen on the map, not checked on site | |
 | 8 | GIMPA illustrations are missing; UPSA and ACCE have none | Cards show without an image |
 | 9 | UPSA is one building, so a coordinate cannot separate its floors | Floor and side are given in text |
-| 10 | Directions, the assistant, voice and offline run on the Makola page only | The other four campuses are unchanged |
+| 10 | Offline use runs on the Makola page only | The other four campuses need a connection |
+| 10a | The KNUST, GIMPA and ACCE walking networks are traced from illustrated plans, not walked, and stairs at their entrances are not recorded | Route cards say so; No stairs says it can't confirm a route |
+| 10b | Some ACCE pins sit away from the building their description names (Library, Car Park) | Routes end at the pins; check the pins on site |
 | 11 | Smart matching (embeddings) for search is not built | Matching is rule-based |
 | 12 | Page header padding on the shared shell makes the header sit flush on phones | Inherited, left as is |
 | 13 | Performance, accessibility conformance, usability and availability targets are not yet set | Marked **P** in section 3.3 |

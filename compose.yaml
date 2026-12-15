@@ -2,8 +2,6 @@ services:
   site:
     build: .
     restart: unless-stopped
-    volumes:
-      - search_logs:/var/log/gsl   # unanswered questions, no personal details
 
   proxy:
     image: caddy:2-alpine
@@ -22,6 +20,5 @@ services:
       - caddy_config:/config
 
 volumes:
-  search_logs:
   caddy_data:
   caddy_config:

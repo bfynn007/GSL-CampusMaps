@@ -1,5 +1,5 @@
 /**
- * makola-routes.js — the walkable network for the Makola map.
+ * makola/routes.js — the walkable network for the Makola map.
  *
  * STATUS: DRAFT. Drawn from the plan's building footprints and open space, not
  * walked on site. Which door students really use is still to be confirmed.
@@ -31,6 +31,8 @@
  *   rooms   listings (the part before the comma, e.g. 'Finance Unit') this
  *           door is the way in for. Such a door is used only for those
  *           listings; the rest of the building routes to its other doors.
+ * start  the door From begins at; askAt  the sentence sending someone to ask in person
+ *
  * edges  [from, to] or [from, to, { blocked, stairs, stepFree, note }]
  *   blocked  ignored when routing (closed gate, works in progress); `note` is
  *            shown to walkers when avoiding it costs them a detour
@@ -56,6 +58,8 @@ window.GSL.campus = window.GSL.campus || {};
 window.GSL.campus.routes = {
   status: 'draft',
   note: 'Routes follow the school’s plan. Paths are still being checked on site.',
+  start: 'gate',                                   // From starts at the Main Entrance
+  askAt: 'Please ask at the Main Entrance.',        // where to send someone the map can't help
   // Confirmed by the school (2026-11-29): all outdoor paving is level, so an
   // outdoor link is step-free unless it is tagged otherwise (the library
   // walkway's stairs). Set to null if that ever stops being true.
@@ -109,7 +113,7 @@ window.GSL.campus.routes = {
     'gap-n':         { name: 'Library walkway, rear path end', xy: [997, 381], kind: 'junction' },
     'gap-s':         { name: 'Library walkway, plaza end', xy: [997, 475], kind: 'junction' },
     // East Wing Washroom: ground floor, in the third hexagonal section (confirmed by the school).
-    'wc-east-door':  { name: 'East Wing Washroom', xy: [1036, 471], kind: 'door', place: 'library-block', serves: ['wc-east'], stepFree: null },
+    'wc-east-door':  { name: 'East Wing Washroom', xy: [1036, 471], kind: 'door', place: 'library-block', serves: ['wc-east'], rooms: ['East Wing Washroom'], stepFree: null },
     // IT Office (DTI): first floor of the third hexagonal section. Its one door opens onto the
     // walkway between the second and third sections. Routes reach it from the FRONT only (the
     // plaza end of the walkway), never from the rear path (school, 2026-12-07). Up the stairs only:
@@ -120,7 +124,34 @@ window.GSL.campus.routes = {
 
     // ---- plaza north of the pool
     'plaza-w':       { name: 'Plaza', xy: [880, 474], kind: 'junction' },
-    'lib-south':     { name: 'Library plaza entrance', xy: [960, 474], kind: 'door', place: 'library-block', stepFree: null },
+    // In front of the second hexagonal section. Once drawn as a door; the school says every route
+    // into the block uses the main entrance (below), so it is only a point on the plaza now.
+    'plaza-lib':     { name: 'Plaza, in front of the Library & Academic Block', xy: [960, 474], kind: 'junction' },
+    // The library's main entrance (school, 2026-12-14): the front (plaza side) of the FIRST of the three
+    // hexagonal sections from the left, the one beside the Disability Access Path. It is the way in for
+    // the whole block by default (Main Library, Librarian, HOD Offices, Part One, GLC), except what has
+    // its own way in: the Reading Room and the IT Office (DTI) by the walkway between the second and
+    // third sections, the East Wing Washroom, and the Disability Access Path for No stairs.
+    // Drawn at the hexagon's front face on the plan: the block's outline runs about 15 units further out,
+    // over the paved band along the front, so the door sits inside its own outline (allowed for a door).
+    'lib-main':      { name: 'Library main entrance', xy: [894, 451], kind: 'door', place: 'library-block', stepFree: null,
+                       endAt: 'the main entrance of the Library & Academic Block',
+                       arrive: {
+                         'Main Library': 'Go in here. The Main Library is on the third floor.',
+                         "Librarian's Office": "Go in here. The Librarian's Office is on the third floor, the same floor as the Main Library.",
+                         'HOD Offices': 'Go in here. The HOD Offices are on the ground floor.',
+                         'Part One Classroom': 'Go in here. The Part One Classroom is on the first floor.',
+                         'General Legal Council (GLC)': 'Go in here. The General Legal Council (GLC) is on the second floor.'
+                       } },
+    // Reading Room (school, 2026-12-14): on the third floor, the same floor as the Main Library, but
+    // reached by the stairs in the walkway between the second and third hexagonal sections (the
+    // walkway the IT Office (DTI) also opens onto), not by the main entrance. Where the stairs start
+    // in the walkway is not surveyed: drawn at its plaza end.
+    'reading-stairs': { name: 'Stairs to the Reading Room', xy: [997, 461], kind: 'door', place: 'library-block',
+                       rooms: ['Reading Room'], floor: 'third', stepFree: false, otherWaysIn: true,
+                       endAt: 'the stairs in the walkway between the second and third sections',
+                       arrive: 'Climb the stairs to the third floor, the same floor as the Main Library. The Reading Room is there.',
+                       access: 'Third floor: up the stairs in the walkway between the second and third sections of the Library & Academic Block.' },
     'plaza-m':       { name: 'Plaza', xy: [1010, 476], kind: 'junction' },
     'plaza-e':       { name: 'Plaza', xy: [1075, 470], kind: 'junction' },
     'pool-w':        { name: 'Beside the pool', xy: [895, 500], kind: 'junction' },
@@ -133,7 +164,24 @@ window.GSL.campus.routes = {
     // Side door in the middle of the Dome's long wall facing the Administration Block (confirmed by the school).
     'dome-west':     { name: 'The Dome, side door', xy: [921, 730], kind: 'door', place: 'the-dome', stepFree: false },
     'corr-s':        { name: 'Between the Administration Block and the Dome', xy: [897, 780], kind: 'junction' },
-    'admin-wing':    { name: 'Administration Block, long wing', xy: [872, 780], kind: 'door', place: 'administration-block', rooms: ['Finance Unit'], stepFree: null },
+    // Finance Unit door: on the long wing's side facing the Dome (school, 2026-12-14). Used only
+    // for the Finance Unit; a walk from the Administration Block as a whole starts at its main door.
+    // No stairs into the Finance Unit (school, 2026-12-14).
+    'admin-wing':    { name: 'Administration Block, long wing', xy: [872, 780], kind: 'door', place: 'administration-block', rooms: ['Finance Unit'], stepFree: true },
+    // The walkway between the two parts of the Administration Block (the many-sided front part and
+    // the long rectangular wing), from the side facing the Dome across to the western path by the
+    // Management Car Park. Level all the way (school, 2026-12-14). Stairs off it lead up to the
+    // first floor: the Hall above the Finance Unit wing on one side, the Part Two Classroom on the other.
+    // Where along the walkway the stairs start is not surveyed: drawn half-way, on the walkway
+    // itself (the walkway is level: walking past the foot of the stairs doesn't mean climbing them).
+    'admin-stairs':  { name: 'Stairs to the Administration Block first floor', xy: [835, 700], kind: 'door', place: 'administration-block',
+                       rooms: ['Hall', 'Part Two Classroom'], floor: 'first', stepFree: false, otherWaysIn: true,
+                       endAt: 'the stairs',
+                       access: 'First floor: up the stairs in the walkway between the two parts of the Administration Block.',
+                       arrive: {
+                         'Hall': 'Climb the stairs to the first floor and turn towards the Finance Unit side. The Hall is above the Finance Unit.',
+                         'Part Two Classroom': 'Climb the stairs to the first floor and turn away from the Finance Unit side, to the Part Two Classroom.'
+                       } },
     'admin-se':      { name: 'South end of the corridor', xy: [897, 883], kind: 'junction' },
     // The first-floor walkway from the Library & Academic Block arrives here (school, 2026-11-29):
     // in by the Disability Access Path, then across without stairs to the Administration Block's
@@ -155,6 +203,7 @@ window.GSL.campus.routes = {
     'w1':            { name: 'Western path', xy: [762, 486], kind: 'junction' },
     'mgmt':          { name: 'Management Car Park', xy: [713, 500], kind: 'door', place: 'management-car-park', stepFree: true },
     'w2':            { name: 'Western path', xy: [762, 650], kind: 'junction' },
+    'w-walk':        { name: 'Western path, by the Administration Block walkway', xy: [762, 700], kind: 'junction' },
     'w3':            { name: 'Western path', xy: [762, 830], kind: 'junction' },
     'sw':            { name: 'Services path', xy: [668, 830], kind: 'junction' },
     'svc-door':      { name: 'Services Block', xy: [660, 780], kind: 'door', place: 'services-block', stepFree: false },
@@ -197,15 +246,20 @@ window.GSL.campus.routes = {
     ['gap-s', 'dti-door', { stairs: true, stepFree: false, passage: true, say: 'the walkway between the second and third sections of the Library & Academic Block' }],
     ['dti-door', 'gap-n', { stairs: true, stepFree: false, passage: true, avoid: true, why: 'the back of the Library & Academic Block: routes to the IT Office (DTI) and the rest of the block go in from the front (school, 2026-12-07)' }],
     ['lib-ramp', 'admin-walkway', { indoor: true, passage: true, stepFree: true, say: 'the first-floor walkway to the Administration Block' }],
-    ['plaza-w', 'lib-south'], ['lib-south', 'gap-s'], ['gap-s', 'plaza-m'], ['plaza-m', 'wc-east-door'], ['wc-east-door', 'plaza-e'],
+    ['plaza-w', 'lib-main'], ['plaza-w', 'plaza-lib'], ['plaza-lib', 'gap-s'],
+    ['gap-s', 'reading-stairs', { passage: true, say: 'the walkway between the second and third sections of the Library & Academic Block', along: 'the walkway', needsSiteCheck: true, site: 'where in the walkway the stairs to the Reading Room start is not surveyed' }], ['gap-s', 'plaza-m'], ['plaza-m', 'wc-east-door'], ['wc-east-door', 'plaza-e'],
     ['plaza-w', 'pool-w'], ['pool-w', 'admin-door'], ['admin-door', 'pool-s'], ['pool-s', 'fountain-view'],
     ['fountain-view', 'dome-door'], ['admin-door', 'admin-e'], ['admin-e', 'corr-m'], ['corr-m', 'corr-s'], ['corr-m', 'dome-west'], ['admin-wing', 'corr-m'], ['corr-s', 'admin-wing'],
-    ['corr-s', 'admin-se'], ['w3', 'w4'], ['w4', 's-mid'], ['s-mid', 'admin-se'], ['admin-se', 'dome-s'],
+    ['corr-s', 'admin-se', { avoid: true, why: 'the strip between the Finance Unit wing and the Dome, down to the southern edge, is not a path (school, 2026-12-14)' }], ['w3', 'w4'],
+    // The level walkway between the two parts of the Administration Block (school, 2026-12-14).
+    ['admin-e', 'admin-stairs', { passage: true, say: 'the walkway between the two parts of the Administration Block', along: 'the walkway' }],
+    ['admin-stairs', 'w-walk', { passage: true, say: 'the walkway between the two parts of the Administration Block', along: 'the walkway' }],
+    ['w4', 's-mid'], ['s-mid', 'admin-se'], ['admin-se', 'dome-s'],
     ['dome-s', 'dome-se'], ['dome-se', 'dome-e'], ['dome-e', 'dome-ne'], ['dome-ne', 'dome-door'],
     ['j-cp', 'canteen-west'], ['canteen-west', 'rear-w'], ['seat', 'j-cp'],
     ['mcp', 'mcp-w'], ['mcp-w', 'mcp-s'],
     ['mcp', 'walk-n', { avoid: true, why: 'behind the Management Car Park: not for walking (school, 2026-11-29)' }], ['mcp-s', 'walk-n', { avoid: true, why: 'behind the Management Car Park: not for walking (school, 2026-11-29)' }], ['walk-n', 'svc-door', { avoid: true, why: 'behind the Management Car Park: not for walking (school, 2026-11-29)' }],
     ['sss-door', 'svc-s'], ['svc-s', 'svc-w'], ['svc-s', 'sss-sw'], ['sss-sw', 'sss-s'], ['sss-s', 'sss-se'], ['sss-se', 'w4'],
-    ['exit', 'w1'], ['w1', 'mgmt'], ['w1', 'w2'], ['w2', 'w3'], ['w3', 'sw'], ['sw', 'svc-door'], ['sw', 'sss-door']
+    ['exit', 'w1'], ['w1', 'mgmt'], ['w1', 'w2'], ['w2', 'w-walk'], ['w-walk', 'w3'], ['w3', 'sw'], ['sw', 'svc-door'], ['sw', 'sss-door']
   ]
 };

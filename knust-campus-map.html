@@ -8,10 +8,20 @@
 <link rel="stylesheet" href="assets/css/base.css">
 <link rel="stylesheet" href="assets/css/map.css">
 <link rel="stylesheet" href="assets/css/map-precinct.css">
-<script src="assets/js/icons.js" defer></script>
-<script src="assets/js/map-core.js" defer></script>
-<script src="assets/data/knust.js" defer></script>
-<script src="assets/js/precinct-map.js" defer></script>
+<link rel="stylesheet" href="assets/css/directions.css">
+<link rel="stylesheet" href="assets/css/chat.css">
+<script src="assets/js/core/icons.js" defer></script>
+<script src="assets/js/core/map-core.js" defer></script>
+<script src="assets/data/knust/places.js" defer></script>
+<script src="assets/data/knust/routes.js" defer></script>
+<script src="assets/vendor/ngraph.graph.min.js" defer></script>
+<script src="assets/vendor/ngraph.path.min.js" defer></script>
+<script src="assets/js/core/geo.js" defer></script>
+<script src="assets/js/features/search.js" defer></script>
+<script src="assets/js/features/route.js" defer></script>
+<script src="assets/js/features/voice.js" defer></script>
+<script src="assets/js/features/chat.js" defer></script>
+<script src="assets/js/pages/precinct-map.js" defer></script>
 </head>
 <body class="campus-knust">
 
@@ -87,6 +97,10 @@
     </p>
 
     <div class="stage">
+      <!-- Map controls in their own row, as on every campus: facility buttons on the left,
+           Ask on the right (it floats at the bottom right on phones). Nothing covers the map. -->
+      <div class="map-tools" id="mapTools">
+      </div>
       <div class="canvas" id="canvas">
         <img class="plan" id="plan" src="assets/img/knust/knust-precinct-plan.webp" alt="Illustrated plan of the KNUST Ayeduase precinct">
         <!-- viewBox must match the coordinate space the landmark data uses. -->
@@ -95,8 +109,15 @@
         <div class="info" id="info" role="dialog" aria-labelledby="info-title" hidden></div>
       </div>
     </div>
+
+    <!-- Directions: below the map, so the card never covers the route. -->
+    <div class="notes">
+      <section class="route-bar" id="routeBar" aria-label="Directions" hidden></section>
+    </div>
   </main>
 </div>
+
+<p class="sr-only" id="routeLive" aria-live="polite"></p>
 
 </body>
 </html>

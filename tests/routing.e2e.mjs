@@ -279,6 +279,65 @@ for (const [k, r] of [['Procurement Unit (from the Main Entrance)', stores.proc]
 check('Procurement with No stairs: no route, says why', !stores.sf.ok && /upper floor, reached by the stairs/.test(stores.sf.text || ''), stores.sf.text);
 check('the Main Washroom and the block itself still use the washroom door', stores.wc === 'wcmain-door' && stores.block === 'wcmain-door', { wc: stores.wc, block: stores.block });
 
+// School, 2026-12-14: the library's main entrance is the front of the first hexagonal section
+// (beside the Disability Access Path); the Finance Unit has no stairs; the floor line stands out.
+{
+  const r = await page.evaluate(() => {
+    const R = GSL.app.router;
+    R.setStepFree(false);
+    const lib = R.to({ place: 'library-block', room: 'Main Library, third floor' }, { from: 'main-entrance' });
+    const libDoor = R.current().door;
+    const inLine = document.querySelector('#routeBar .r-in');
+    const cs = inLine ? getComputedStyle(inLine) : null;
+    const style = cs ? { fontWeight: cs.fontWeight, backgroundColor: cs.backgroundColor } : null;
+    const inText = inLine && inLine.innerText;
+    const hod = R.to({ place: 'library-block', room: 'HOD Offices, ground floor' }, { from: 'main-entrance' }) && R.current().door;
+    const libSF = R.to({ place: 'library-block', room: 'Main Library, third floor' }, { from: 'main-entrance', stepFree: true });
+    const libSFDoor = R.current() && R.current().door;
+    const fin = R.to({ place: 'administration-block', room: 'Finance Unit, ground floor, in the long rectangular wing' }, { from: 'main-entrance', stepFree: true });
+    R.setStepFree(false);
+    return { libDoor, last: lib.steps[lib.steps.length - 1], inText, weight: style && style.fontWeight,
+      bg: style && style.backgroundColor, hod, libSFDoor, libSFok: libSF.ok, fin: { ok: fin.ok, note: fin.note } };
+  });
+  check('Main Library: ends at the library main entrance (first hexagon), last step names the third floor',
+    r.libDoor === 'lib-main' && /third floor/.test(r.last), r);
+  check('Main Library: the floor line is bold and highlighted', /Main Library: on the third floor/.test(r.inText) && Number(r.weight) >= 600 && r.bg !== 'rgba(0, 0, 0, 0)', r);
+  check('HOD Offices also use the library main entrance', r.hod === 'lib-main', r.hod);
+  check('Main Library with No stairs: in by the Disability Access Path', r.libSFok && r.libSFDoor === 'lib-ramp', r);
+  check('Finance Unit with No stairs: a route (its door has no stairs)', r.fin.ok && /Route with no stairs/.test(r.fin.note), r.fin);
+}
+
+// School, 2026-12-14: every library room goes in by the main entrance, except the Reading Room
+// (stairs in the walkway between the second and third sections); the Librarian is on the third
+// floor; and No stairs goes off when a route is closed.
+{
+  const r = await page.evaluate(() => {
+    const R = GSL.app.router, C = GSL.campus.places['library-block'];
+    R.setStepFree(false);
+    const doorFor = (room) => { const res = R.to({ place: 'library-block', room }, { from: 'main-entrance' }); return { door: res.ok && R.current().door, steps: res.steps || [] }; };
+    const rooms = Object.fromEntries(C.rooms.map((room) => [room.split(',')[0], doorFor(room)]));
+    const whole = R.to({ place: 'library-block' }, { from: 'the-dome' }) && R.current().door;
+    const rrSF = R.to({ place: 'library-block', room: C.rooms.find((x) => /^Reading Room/.test(x)) }, { from: 'main-entrance', stepFree: true });
+    const rrSFDoor = R.current() && R.current().door;
+    R.clear();
+    const afterClose = R.stepFree();
+    const box = (R.to({ place: 'canteen' }, { from: 'main-entrance' }), document.querySelector('#routeBar .r-stepfree'));
+    return { rooms, whole, rrSFok: rrSF.ok, rrSFDoor, afterClose, boxTicked: box && box.checked };
+  });
+  const main = ['Main Library', "Librarian's Office", 'HOD Offices', 'Part One Classroom', 'General Legal Council (GLC)'];
+  check('library rooms all go in by the main entrance', main.every((k) => r.rooms[k] && r.rooms[k].door === 'lib-main'),
+    Object.fromEntries(main.map((k) => [k, r.rooms[k] && r.rooms[k].door])));
+  check('the building as a whole also goes to the main entrance', r.whole === 'lib-main', r.whole);
+  check("Librarian's Office: third floor, said in the last step", /third floor/.test(r.rooms["Librarian's Office"].steps.slice(-1)[0] || ''), r.rooms["Librarian's Office"]);
+  check('Reading Room: the stairs in the walkway between the second and third sections, up to the third floor',
+    r.rooms['Reading Room'].door === 'reading-stairs' && /between the second and third sections/.test(r.rooms['Reading Room'].steps.join(' ')) &&
+    /third floor/.test(r.rooms['Reading Room'].steps.slice(-1)[0]), r.rooms['Reading Room']);
+  check('IT Office (DTI) and East Wing Washroom keep their own doors', r.rooms['IT Office (DTI)'].door === 'dti-door' && r.rooms['East Wing Washroom'].door === 'wc-east-door',
+    [r.rooms['IT Office (DTI)'].door, r.rooms['East Wing Washroom'].door]);
+  check('Reading Room with No stairs: in by the Disability Access Path', r.rrSFok && r.rrSFDoor === 'lib-ramp', r);
+  check('closing a route switches No stairs off, and the next card shows it unticked', r.afterClose === false && r.boxTicked === false, r);
+}
+
 await browser.close();
 console.log(`\n${passes} passed, ${failures} failed`);
 process.exit(failures ? 1 : 0);
