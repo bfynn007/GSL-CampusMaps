@@ -208,7 +208,7 @@
     var release = null;          // gives focus back when the open sheet closes
     var state = 'closed';
     var voiceTurn = false;       // the question being answered was spoken
-    var stopListening = null;
+    var listening = null;
     var routed = false;          // this reply drew a route
     var keepStepFree = false;    // "wheelchair" with no place yet: keep Step-free for the next question
 
@@ -977,33 +977,35 @@
     // ---- voice: ask by speaking, hear the answers
 
     var VOICE_TROUBLE = {
-      'not-allowed': 'Microphone access is blocked. Allow it in your browser settings, or type your question.',
-      'service-not-allowed': 'Voice isn&rsquo;t available in this browser. Please type your question.',
+      'not-allowed': 'Microphone permission was denied. Tap the microphone to try again. If your phone or browser has blocked access, reset the permission for this site or type your question.',
+      'service-not-allowed': 'Speech recognition is unavailable in this browser. Please type your question.',
       'audio-capture': 'I couldn&rsquo;t find a microphone. Please type your question.',
+      'microphone-unavailable': 'I couldn&rsquo;t use the microphone. Try again or type your question.',
       'no-speech': 'I didn&rsquo;t hear anything. Tap the microphone and try again.',
       'network': 'Voice needs an internet connection. Please type your question.',
       'offline': 'Voice needs an internet connection. Please type your question.'
     };
 
-    function setListening(on) {
+    function setListening(on, waiting) {
       micBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
       micBtn.classList.toggle('on', on);
       micBtn.setAttribute('aria-label', on ? 'Stop listening' : 'Ask by voice');
-      input.placeholder = on ? 'Listening…' : 'e.g. ' + A.intro[0];
+      input.placeholder = on ? (waiting ? 'Waiting for microphone…' : 'Listening…') : 'e.g. ' + A.intro[0];
     }
 
     if (micBtn && voice.canListen) {
       micBtn.hidden = false;
       micBtn.addEventListener('click', function () {
-        if (stopListening) { stopListening(); return; }
-        setListening(true);
+        if (listening) { listening.stop(); return; }
+        setListening(true, true);
         input.value = '';
-        stopListening = voice.listen({
+        listening = voice.listen({
+          onStart: function () { setListening(true); },
           onInterim: function (text) { input.value = text; },
           onFinal: function (text) { input.value = ''; ask(text, true); },
-          onEnd: function () { stopListening = null; setListening(false); },
+          onEnd: function () { listening = null; setListening(false); },
           onError: function (code) {
-            stopListening = null; setListening(false);
+            listening = null; setListening(false);
             add('bot', VOICE_TROUBLE[code] || 'Voice didn&rsquo;t work just now. Please type your question.');
           }
         });
@@ -1033,7 +1035,7 @@
     function wide() { return getComputedStyle(panel).position !== 'fixed'; }
 
     /** 'open' (the whole sheet), 'min' (one-line bar) or 'closed' (just the Ask button). */
-    function setState(next) {
+    function setState(next, restoreFocus) {
       state = next;
       panel.hidden = next === 'closed';
       panel.classList.toggle('min', next === 'min');
@@ -1045,7 +1047,7 @@
       document.body.classList.toggle('chat-bar', next === 'min');
       if (release && next !== 'open') {
         var r = release; release = null;
-        r(next === 'min' ? peek : o.launcher);
+        r(restoreFocus === false ? false : next === 'min' ? peek : o.launcher);
       }
       if (next === 'open' && !wide() && !release) release = trap(panel, input);
       if (o.onState) {
@@ -1101,10 +1103,14 @@
       try { input.focus({ preventScroll: true }); } catch (e) { /* not focusable yet */ }
     }
 
-    function close() {
-      if (stopListening) stopListening();
-      setState('closed');
-      o.launcher.focus({ preventScroll: true });
+    function close(restoreFocus) {
+      if (listening) {
+        listening.cancel();
+        input.value = '';
+      }
+      voice.quiet();
+      setState('closed', restoreFocus);
+      if (restoreFocus !== false) o.launcher.focus({ preventScroll: true });
     }
 
     o.launcher.addEventListener('click', function () { if (state === 'closed') open(); else close(); });
@@ -1113,6 +1119,11 @@
     peek.addEventListener('click', open);
     panel.addEventListener('keydown', function (event) {
       if (event.key === 'Escape') { event.stopPropagation(); close(); }
+    });
+    // A page kept for Back navigation should come back with Ask closed too.
+    window.addEventListener('pagehide', function () {
+      if (state !== 'closed') close(false);
+      else voice.quiet();
     });
     window.addEventListener('resize', function () {
       // Moving between docked (wide) and overlay (narrow): trap focus only where it overlays.

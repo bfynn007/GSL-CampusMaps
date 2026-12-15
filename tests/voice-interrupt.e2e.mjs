@@ -24,7 +24,7 @@ await page.addInitScript(() => {
   Object.defineProperty(s, 'pending', { get: () => window.__queue.length > 1 });
   s.speak = (u) => window.__queue.push(u.text);
   s.cancel = () => { window.__cancels++; window.__queue = []; };
-  s.getVoices = () => [];
+  s.getVoices = () => [{ voiceURI: 'test', name: 'Test', lang: 'en-GB' }];
 });
 await page.goto(`${BASE}/makola-campus-map.html`);
 await page.waitForFunction(() => window.GSL && GSL.app && GSL.voice && document.querySelector('.pin'));
@@ -66,6 +66,95 @@ before = await longReply();
 await page.click('#chatPanel .chat-min');
 after = await state();
 check('shrinking the assistant does not stop the reading', after.cancels === before.cancels && after.queue.length === before.queue.length, { before, after });
+
+const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
+await phone.addInitScript(() => {
+  window.__voice = {
+    list: [{ voiceURI: 'natural-gb', name: 'Natural', lang: 'en-GB', localService: true }],
+    spoken: [],
+    requests: 0,
+    starts: 0,
+    releases: 0,
+    aborts: 0
+  };
+  const v = window.__voice;
+  window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
+  speechSynthesis.getVoices = () => v.list;
+  speechSynthesis.speak = (utterance) => v.spoken.push(utterance.voice?.voiceURI);
+  speechSynthesis.cancel = () => { v.spoken.length = 0; };
+  window.SpeechRecognition = class {
+    start() { v.starts++; v.rec = this; this.onstart(); }
+    abort() { v.aborts++; this.onend(); }
+    stop() { this.onend(); }
+  };
+  navigator.mediaDevices.getUserMedia = ({ audio }) => {
+    if (!audio) throw new Error('Expected a microphone request');
+    v.requests++;
+    return new Promise((resolve, reject) => {
+      v.allow = () => resolve({ getTracks: () => [{ stop: () => v.releases++ }] });
+      v.deny = () => reject(new DOMException('Blocked', 'NotAllowedError'));
+    });
+  };
+});
+await phone.goto(`${BASE}/makola-campus-map.html`);
+await phone.evaluate(() => GSL.voice.say('First answer.'));
+
+const preferAnotherVoice = () => {
+  __voice.list.unshift({ voiceURI: 'natural-gh', name: 'Natural Neural', lang: 'en-GH', localService: true });
+  speechSynthesis.dispatchEvent(new Event('voiceschanged'));
+  GSL.voice.say('Another answer.');
+  return __voice.spoken.at(-1);
+};
+check('a late-arriving voice does not change the voice already used', await phone.evaluate(preferAnotherVoice) === 'natural-gb');
+await phone.reload();
+const afterReload = await phone.evaluate(() => {
+  const saved = __voice.list.pop();
+  GSL.voice.say('Wait for the saved voice.');
+  const waited = __voice.spoken.length === 0;
+  __voice.list.push({ voiceURI: 'natural-gh', name: 'Natural Neural', lang: 'en-GH', localService: true }, saved);
+  speechSynthesis.dispatchEvent(new Event('voiceschanged'));
+  return waited && __voice.spoken.at(-1) === 'natural-gb';
+});
+check('a reload waits for the saved voice before speaking', afterReload);
+await phone.goto(`${BASE}/gimpa-campus-map.html`);
+check('another campus uses the same voice in this browser', await phone.evaluate(preferAnotherVoice) === 'natural-gb');
+
+const launcher = phone.locator('#chatLaunch');
+const panel = phone.locator('#chatPanel');
+const mic = panel.locator('.chat-mic');
+check('Ask starts closed and requests no microphone access on load',
+  await panel.isHidden() && await phone.evaluate(() => __voice.requests === 0));
+await launcher.tap();
+await mic.tap();
+check('tapping the microphone requests permission before starting recognition',
+  await phone.evaluate(() => __voice.requests === 1 && __voice.starts === 0));
+await panel.locator('.chat-close').tap();
+await phone.evaluate(() => __voice.allow());
+check('closing Ask during the permission prompt releases the microphone and prevents recognition',
+  await panel.isHidden() && await phone.evaluate(() => __voice.releases === 1 && __voice.starts === 0));
+
+await launcher.tap();
+await mic.tap();
+await phone.evaluate(() => __voice.deny());
+check('a refused microphone request can be retried',
+  await mic.getAttribute('aria-pressed') === 'false' &&
+  (await panel.locator('.chat-msg.bot').last().innerText()).includes('Tap the microphone to try again'));
+await mic.tap();
+await phone.evaluate(() => __voice.allow());
+check('recognition starts after the browser grants access',
+  await phone.evaluate(() => __voice.releases === 2 && __voice.starts === 1) && await mic.getAttribute('aria-pressed') === 'true');
+
+await phone.evaluate(() => {
+  __voice.rec.onresult({ results: [Object.assign([{ transcript: 'where is the canteen' }], { isFinal: false })] });
+});
+await panel.locator('.chat-close').tap();
+check('closing Ask cancels the partial question and quiets spoken output',
+  await panel.isHidden() &&
+  await phone.evaluate(() => __voice.aborts === 1 && __voice.spoken.length === 0) &&
+  (await panel.locator('.chat-msg.me').count()) === 0 && await panel.locator('input').inputValue() === '');
+await launcher.tap();
+await phone.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })));
+check('a page saved for Back navigation leaves Ask closed', await panel.isHidden());
 
 await browser.close();
 console.log(`\n${passes} passed, ${failures} failed`);
