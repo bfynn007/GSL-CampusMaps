@@ -1085,9 +1085,9 @@
     function minimize() { if (state === 'open') setState('min'); }
 
     function greet() {
-      add('bot', 'Hi! I can help you find your way around the ' + esc(A.name) + ' campus. What are you looking for?' +
-        chips(A.intro) +
-        (voice.canListen ? '<p class="chat-note">Your browser&rsquo;s speech service processes spoken questions.</p>' : ''));
+      var greeting = 'Hi! I can help you find your way around the ' + A.name + ' campus. What are you looking for?';
+      add('bot', esc(greeting) + chips(A.intro) +
+        (voice.canListen ? '<p class="chat-note">Your browser&rsquo;s speech service processes spoken questions.</p>' : ''), '', greeting);
     }
 
     /**

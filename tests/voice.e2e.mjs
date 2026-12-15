@@ -79,6 +79,21 @@ const conv = await page.evaluate(() => ['Walk 25 m, then 5m.', '1 m left', '120 
 check('the voice turns m / min / km into words', conv[0] === 'Walk 25 metres, then 5 metres.' && conv[1] === '1 metre left' &&
   /120 metres/.test(conv[2]) && /2 minutes/.test(conv[2]) && conv[3] === '1.2 kilometres', conv);
 
+const greetingPage = await browser.newPage();
+await greetingPage.goto(`${BASE}/makola-campus-map.html`);
+await greetingPage.evaluate(() => {
+  window.spokenGreeting = [];
+  GSL.voice.canSpeak = true;
+  GSL.voice.say = (text) => window.spokenGreeting.push(text);
+  GSL.voice.pref('answers', true);
+});
+await greetingPage.click('#chatLaunch');
+const greeting = await greetingPage.evaluate(() => window.spokenGreeting);
+check('opening Ask reads only the welcome sentence', greeting.length === 1 &&
+  greeting[0] === 'Hi! I can help you find your way around the Makola campus. What are you looking for?', greeting);
+check('the intro examples remain visible', await greetingPage.locator('#chatPanel .chat-chips button').first().isVisible());
+await greetingPage.close();
+
 await browser.close();
 console.log(`\n${passes} passed, ${failures} failed`);
 process.exit(failures ? 1 : 0);

@@ -13,7 +13,7 @@
 'use strict';
 
 var CACHE_PREFIX = 'gsl-map-v';
-var VERSION = CACHE_PREFIX + '46';
+var VERSION = CACHE_PREFIX + '47';
 
 var PRECACHE = [
   './makola-campus-map.html',
