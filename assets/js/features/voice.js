@@ -9,7 +9,7 @@
  *   GSL.voice.canSpeak / canListen
  *   GSL.voice.say(text, { interrupt })    read text aloud
  *   GSL.voice.quiet()                     stop talking
- *   GSL.voice.listen({ onInterim, onFinal, onEnd, onError }) -> stop()
+ *   GSL.voice.listen({ onStart, onInterim, onFinal, onEnd, onError }) -> { stop, cancel }
  *   GSL.voice.pref(name[, on])            remembered on/off switches
  */
 (function (GSL) {
@@ -62,22 +62,51 @@
     return s;
   }
 
-  var voiceChoice = null;
-  function pickVoice() {
-    if (voiceChoice || !canSpeak) return voiceChoice;
+  var voiceKey = 'gsl-voice-default';
+  var preferredVoice = '';
+  var pendingSpeech = [];
+  var voiceTimer = null;
+  try { preferredVoice = localStorage.getItem(voiceKey) || ''; } catch (e) { /* storage unavailable */ }
+
+  function voiceId(v) { return v.voiceURI || v.name + ':' + v.lang; }
+
+  function pickVoice(allowFallback) {
+    var voices = synth.getVoices() || [];
     var best = null, bestScore = -1;
-    (synth.getVoices() || []).forEach(function (v) {
+    var match = voices.filter(function (v) { return voiceId(v) === preferredVoice; })[0];
+    if (match && voiceScore(match) >= 0) return match;
+    if (!allowFallback && (!voices.length || (preferredVoice && navigator.onLine !== false))) return null;
+    voices.forEach(function (v) {
       var s = voiceScore(v);
-      if (s > bestScore) { best = v; bestScore = s; }
+      if (s > bestScore || (s === bestScore && best && voiceId(v) < voiceId(best))) { best = v; bestScore = s; }
     });
-    voiceChoice = best;
-    return voiceChoice;
+    if (!preferredVoice && best) {
+      preferredVoice = voiceId(best);
+      try { localStorage.setItem(voiceKey, preferredVoice); } catch (e) { /* keep it for this page */ }
+    }
+    return best;
+  }
+
+  function flushSpeech(allowFallback) {
+    if (!pendingSpeech.length) return;
+    var v = pickVoice(allowFallback);
+    if (!v && !allowFallback) return;
+    clearTimeout(voiceTimer);
+    voiceTimer = null;
+    var parts = pendingSpeech;
+    pendingSpeech = [];
+    parts.forEach(function (part) {
+      var u = new SpeechSynthesisUtterance(part);
+      u.lang = v ? v.lang : lang();
+      try { if (v) u.voice = v; } catch (e) { /* voice went away */ }
+      u.rate = 0.95;
+      u.pitch = 1;
+      synth.speak(u);
+    });
   }
   if (canSpeak && synth.addEventListener) {
-    synth.addEventListener('voiceschanged', function () { voiceChoice = null; pickVoice(); });
+    synth.addEventListener('voiceschanged', function () { flushSpeech(false); });
   }
-  window.addEventListener('online', function () { voiceChoice = null; });
-  window.addEventListener('offline', function () { voiceChoice = null; });
 
   /** Sentences, so long answers aren't cut off (some browsers stop after ~15 s). */
   function sentences(text) {
@@ -86,19 +115,21 @@
 
   function say(text, opts) {
     if (!canSpeak || !text) return;
-    if (opts && opts.interrupt) synth.cancel();
-    var v = pickVoice();
-    sentences(forSpeech(text)).forEach(function (part) {
-      var u = new SpeechSynthesisUtterance(part);
-      u.lang = v ? v.lang : lang();
-      try { if (v) u.voice = v; } catch (e) { /* voice went away: the default still speaks */ }
-      u.rate = 0.95;            // a touch slower than default sounds calmer and clearer
-      u.pitch = 1;
-      synth.speak(u);
-    });
+    if (opts && opts.interrupt) quiet();
+    pendingSpeech = pendingSpeech.concat(sentences(forSpeech(text)));
+    flushSpeech(false);
+    // Some phones populate their list asynchronously after the page loads.
+    if (pendingSpeech.length && voiceTimer === null) {
+      voiceTimer = setTimeout(function () { flushSpeech(true); }, 700);
+    }
   }
 
-  function quiet() { if (canSpeak) synth.cancel(); }
+  function quiet() {
+    clearTimeout(voiceTimer);
+    voiceTimer = null;
+    pendingSpeech = [];
+    if (canSpeak) synth.cancel();
+  }
 
   /**
    * A new choice takes over at once (user, 2026-12-14): tapping a suggestion,
@@ -112,56 +143,105 @@
   var CHOICE = 'button, a[href], select, input, label, [role="button"], [role="option"], .pin, [data-id]';
   if (canSpeak) {
     document.addEventListener('click', function (event) {
-      if (!synth.speaking && !synth.pending) return;
+      if (!synth.speaking && !synth.pending && !pendingSpeech.length) return;
       var el = event.target && event.target.closest ? event.target.closest(CHOICE) : null;
       if (!el || el.closest('[data-voice-keep], summary')) return;
-      synth.cancel();
+      quiet();
     }, true);
   }
 
-  /** Listen for one question. Returns a function that stops listening. */
+  /** Request the microphone from the tap and listen for one question. */
   function listen(o) {
-    if (!canListen) { o.onError && o.onError('unsupported'); return function () {}; }
-    if (navigator.onLine === false) { o.onError && o.onError('offline'); return function () {}; }
+    if (!canListen) { o.onError('unsupported'); return null; }
+    if (navigator.onLine === false) { o.onError('offline'); return null; }
     quiet();                                   // don't let the phone hear itself
     var rec = new Recognition();
     rec.lang = lang();
     rec.interimResults = true;
     rec.continuous = true;      // don't stop at the first short pause ("I want to visit the ...")
     rec.maxAlternatives = 1;
-    var finalText = '', failed = false, quietTimer = null;
-    var hardStop = setTimeout(function () { stop(); }, 15000);
-    function stop() { try { rec.stop(); } catch (e) { /* already stopped */ } }
+    var finalText = '', lastInterim = '', quietTimer, hardStop;
+    var active = true, started = false, microphoneGranted = false;
+
+    function finish() {
+      active = false;
+      clearTimeout(quietTimer);
+      clearTimeout(hardStop);
+      o.onEnd();
+    }
+
+    function fail(code) {
+      if (!active) return;
+      finish();
+      if (code !== 'aborted') o.onError(code);
+    }
+
+    function cancel() {
+      if (!active) return;
+      finish();
+      if (started) {
+        try { rec.abort(); } catch (e) { /* recognition already ended */ }
+      }
+    }
+
+    function stop() {
+      if (!active) return;
+      if (!started) { cancel(); return; }
+      try { rec.stop(); } catch (e) { fail('error'); }
+    }
+
+    function start() {
+      if (!active) return;
+      try {
+        rec.start();
+        started = true;
+        hardStop = setTimeout(stop, 15000);
+      } catch (e) {
+        fail(e.name === 'NotAllowedError' ? (microphoneGranted ? 'service-not-allowed' : 'not-allowed') : 'error');
+      }
+    }
+
+    rec.onstart = function () { if (active) o.onStart(); };
     function stopAfterQuiet(ms) { clearTimeout(quietTimer); quietTimer = setTimeout(stop, ms); }
     rec.onresult = function (event) {
+      if (!active) return;
       var interim = '';
       finalText = '';
       for (var i = 0; i < event.results.length; i++) {
         var part = event.results[i][0].transcript;
         if (event.results[i].isFinal) finalText += part + ' '; else interim += part;
       }
-      o.onInterim && o.onInterim((finalText + interim).trim());
+      lastInterim = (finalText + interim).trim();
+      o.onInterim(lastInterim);
       // Finish once the speaker has paused: a little longer if mid-sentence.
       stopAfterQuiet(interim ? 2200 : 1400);
     };
     rec.onerror = function (event) {
-      failed = true;
-      if (event.error === 'aborted') return;
-      o.onError && o.onError(event.error || 'error');
+      fail(event.error === 'not-allowed' && microphoneGranted ? 'service-not-allowed' : event.error || 'error');
     };
-    var lastInterim = '';
-    var reportInterim = o.onInterim;
-    o.onInterim = function (t) { lastInterim = t; reportInterim && reportInterim(t); };
     rec.onend = function () {
-      clearTimeout(quietTimer); clearTimeout(hardStop);
-      o.onEnd && o.onEnd();
-      // Stopped by us mid-phrase: use what was heard so far.
+      if (!active) return;
+      finish();
       var text = (finalText.trim() || lastInterim).trim();
-      if (!failed && text) o.onFinal && o.onFinal(text);
-      else if (!failed) o.onError && o.onError('no-speech');
+      if (text) o.onFinal(text);
+      else o.onError('no-speech');
     };
-    try { rec.start(); } catch (e) { clearTimeout(hardStop); o.onError && o.onError('error'); return function () {}; }
-    return stop;
+
+    var media = navigator.mediaDevices;
+    if (media && media.getUserMedia) {
+      media.getUserMedia({ audio: true }).then(function (stream) {
+        // Recognition opens its own stream. Release the permission-check stream first.
+        stream.getTracks().forEach(function (track) { track.stop(); });
+        microphoneGranted = true;
+        start();
+      }, function (error) {
+        fail(error.name === 'NotFoundError' ? 'audio-capture' :
+          error.name === 'NotAllowedError' || error.name === 'SecurityError' ? 'not-allowed' : 'microphone-unavailable');
+      });
+    } else {
+      start();
+    }
+    return active ? { stop: stop, cancel: cancel } : null;
   }
 
   /** A remembered on/off switch (per phone; works without storage too). */
