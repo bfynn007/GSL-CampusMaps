@@ -19,11 +19,15 @@
   var synth = window.speechSynthesis;
   var canSpeak = !!(synth && window.SpeechSynthesisUtterance);
   var canListen = !!Recognition;
+  var SPEECH_LANGUAGE = 'en-GB';
 
-  function lang() {
+  function recognitionLanguage() {
     var l = navigator.language || '';
-    return /^en/i.test(l) ? l : 'en-GB';
+    return /^en/i.test(l) ? l : SPEECH_LANGUAGE;
   }
+
+  function locale(v) { return (v.lang || '').toLowerCase().replace(/_/g, '-'); }
+  function isBritish(v) { return /^en-(?:[a-z]{4}-)?gb(?:-|$)/.test(locale(v)); }
 
   /** Text as it should sound: units in words, no symbols read out. */
   function forSpeech(text) {
@@ -45,8 +49,8 @@
    * skipped when the phone is offline, since they would stay silent.
    */
   function voiceScore(v) {
-    var name = v.name || '', l = (v.lang || '').toLowerCase().replace('_', '-');
-    if (!/^en/.test(l)) return -1;
+    var name = v.name || '', l = locale(v);
+    if (!/^en(?:-|$)/.test(l) || /^en-(?:[a-z]{4}-)?ng(?:-|$)/.test(l)) return -1;
     if (navigator.onLine === false && v.localService === false) return -1;
     var s = 0;
     if (/natural|neural/i.test(name)) s += 100;
@@ -55,40 +59,57 @@
     if (/enhanced|premium|siri/i.test(name)) s += 50;
     if (/samantha|daniel|karen|moira|serena|libby|sonia|ryan|aria|jenny|guy|abeo|ezinne/i.test(name)) s += 25;
     if (/desktop|espeak|compact|zira|david|mark/i.test(name)) s -= 40;
-    if (l === 'en-gh' || l === 'en-ng') s += 30;
-    else if (l === 'en-gb') s += 20;
-    else if (l === 'en-us') s += 12;
-    else s += 6;
+    if (l === 'en-us') s += 12;
     return s;
   }
 
-  var voiceKey = 'gsl-voice-default';
+  var voiceKey = 'gsl-voice-en-GB';
   var preferredVoice = '';
+  var previousVoice = '';
   var pendingSpeech = [];
   var voiceTimer = null;
-  try { preferredVoice = localStorage.getItem(voiceKey) || ''; } catch (e) { /* storage unavailable */ }
+  var voiceListWaited = false;
+  try {
+    preferredVoice = localStorage.getItem(voiceKey) || '';
+    previousVoice = localStorage.getItem('gsl-voice-default') || '';
+  } catch (e) { /* storage unavailable */ }
 
   function voiceId(v) { return v.voiceURI || v.name + ':' + v.lang; }
 
+  function rememberBritishVoice(v) {
+    if (!preferredVoice && v && isBritish(v)) {
+      preferredVoice = voiceId(v);
+      try { localStorage.setItem(voiceKey, preferredVoice); } catch (e) { /* keep it for this page */ }
+    }
+    return v;
+  }
+
   function pickVoice(allowFallback) {
-    var voices = synth.getVoices() || [];
+    var voices = (synth.getVoices() || []).filter(function (v) { return voiceScore(v) >= 0; });
+    var british = voices.filter(isBritish);
+    // Use the same named UK voice across devices that offer it.
+    var recommended = british.filter(function (v) {
+      var name = v.name + ' ' + voiceId(v);
+      return /\ben-GB-SoniaNeural\b/i.test(name) || /\bmicrosoft\b.*\bsonia\b.*\bnatural\b/i.test(name);
+    });
+    var saved = preferredVoice || previousVoice;
+    var savedCandidates = !preferredVoice && recommended.length ? recommended : british;
+    var match = savedCandidates.filter(function (v) { return voiceId(v) === saved; })[0];
+    if (match) return rememberBritishVoice(match);
+    if (!allowFallback && (!british.length || (preferredVoice && navigator.onLine !== false))) return null;
+
+    var candidates = recommended.length ? recommended : (british.length ? british : voices);
     var best = null, bestScore = -1;
-    var match = voices.filter(function (v) { return voiceId(v) === preferredVoice; })[0];
-    if (match && voiceScore(match) >= 0) return match;
-    if (!allowFallback && (!voices.length || (preferredVoice && navigator.onLine !== false))) return null;
-    voices.forEach(function (v) {
+    candidates.forEach(function (v) {
       var s = voiceScore(v);
       if (s > bestScore || (s === bestScore && best && voiceId(v) < voiceId(best))) { best = v; bestScore = s; }
     });
-    if (!preferredVoice && best) {
-      preferredVoice = voiceId(best);
-      try { localStorage.setItem(voiceKey, preferredVoice); } catch (e) { /* keep it for this page */ }
-    }
-    return best;
+    return rememberBritishVoice(best);
   }
 
   function flushSpeech(allowFallback) {
     if (!pendingSpeech.length) return;
+    allowFallback = allowFallback || voiceListWaited;
     var v = pickVoice(allowFallback);
     if (!v && !allowFallback) return;
     clearTimeout(voiceTimer);
@@ -97,7 +118,7 @@
     pendingSpeech = [];
     parts.forEach(function (part) {
       var u = new SpeechSynthesisUtterance(part);
-      u.lang = v ? v.lang : lang();
+      u.lang = v ? v.lang.replace(/_/g, '-') : SPEECH_LANGUAGE;
       try { if (v) u.voice = v; } catch (e) { /* voice went away */ }
       u.rate = 0.95;
       u.pitch = 1;
@@ -120,7 +141,7 @@
     flushSpeech(false);
     // Some phones populate their list asynchronously after the page loads.
     if (pendingSpeech.length && voiceTimer === null) {
-      voiceTimer = setTimeout(function () { flushSpeech(true); }, 700);
+      voiceTimer = setTimeout(function () { voiceListWaited = true; flushSpeech(true); }, 700);
     }
   }
 
@@ -156,7 +177,7 @@
     if (navigator.onLine === false) { o.onError('offline'); return null; }
     quiet();                                   // don't let the phone hear itself
     var rec = new Recognition();
-    rec.lang = lang();
+    rec.lang = recognitionLanguage();
     rec.interimResults = true;
     rec.continuous = true;      // don't stop at the first short pause ("I want to visit the ...")
     rec.maxAlternatives = 1;
