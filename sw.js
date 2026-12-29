@@ -13,7 +13,10 @@
 'use strict';
 
 var CACHE_PREFIX = 'gsl-map-v';
-var VERSION = CACHE_PREFIX + '47';
+var VERSION = CACHE_PREFIX + '48';
+var VOICE_CACHE_PREFIX = 'gsl-campus-voice-';
+var VOICE_CACHE = VOICE_CACHE_PREFIX + 'pico-v1';
+var VOICE_PATH = new URL('./assets/voice/pico-v1/', self.registration.scope).href;
 
 var PRECACHE = [
   './makola-campus-map.html',
@@ -57,7 +60,10 @@ self.addEventListener('activate', function (event) {
   event.waitUntil(
     caches.keys()
       .then(function (keys) {
-        return Promise.all(keys.filter(function (key) { return key.indexOf(CACHE_PREFIX) === 0 && key !== VERSION; })
+        return Promise.all(keys.filter(function (key) {
+          return (key.indexOf(CACHE_PREFIX) === 0 && key !== VERSION) ||
+            (key.indexOf(VOICE_CACHE_PREFIX) === 0 && key !== VOICE_CACHE);
+        })
           .map(function (key) { return caches.delete(key); }));
       })
       .then(function () { return self.clients.claim(); })
@@ -69,6 +75,18 @@ self.addEventListener('fetch', function (event) {
   if (request.method !== 'GET') return;
   var url = new URL(request.url);
   if (request.mode === 'navigate') url.search = '';
+  if (url.href.indexOf(VOICE_PATH) === 0) {
+    event.respondWith(caches.open(VOICE_CACHE).then(function (cache) {
+      return cache.match(request).then(function (hit) {
+        return hit || fetch(request).then(function (response) {
+          if (!response.ok) return response;
+          return cache.put(request, response.clone()).catch(function () { /* storage may be full */ })
+            .then(function () { return response; });
+        });
+      });
+    }).catch(function () { return fetch(request); }));
+    return;
+  }
   if (PRECACHE_URLS.indexOf(url.href) === -1) return;
 
   event.respondWith(

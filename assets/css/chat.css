@@ -27,6 +27,8 @@
 .chat-close:hover,.chat-min:hover,.chat-speak:hover{background:rgba(0,0,0,.06)}
 .chat-close svg,.chat-min svg,.chat-speak svg{width:100%; height:100%; display:block}
 .chat-speak[hidden]{display:none}
+.chat-voice-status{margin:0; padding:6px 12px; color:var(--muted); font-size:.8rem}
+.chat-panel.min .chat-voice-status{display:none}
 .chat-speak .wave{opacity:.35}
 .chat-speak.on{color:var(--green); border-color:var(--green); background:#fff}
 .chat-speak.on .wave{opacity:1}

@@ -1085,8 +1085,17 @@
 
     function voiceBox() {
       if (!(GSL.voice && GSL.voice.canSpeak)) return '';
-      return '<label class="r-opt"><input type="checkbox" class="r-voice"' + (voiceOn() ? ' checked' : '') + '> Speak directions</label>';
+      var status = voiceOn() ? GSL.voice.status() : '';
+      return '<label class="r-opt"><input type="checkbox" class="r-voice"' + (voiceOn() ? ' checked' : '') + '> Speak directions</label>' +
+        '<small class="r-voice-status" role="status"' + (status ? '' : ' hidden') + '>' + esc(status) + '</small>';
     }
+    document.addEventListener('gsl-voice-status', function (event) {
+      var status = o.bar.querySelector('.r-voice-status');
+      if (!status) return;
+      var text = voiceOn() ? event.detail : '';
+      status.textContent = text;
+      status.hidden = !text;
+    });
 
     function metresWords(n) { return n === 1 ? '1 metre' : n + ' metres'; }
     function minutesWords(n) { return n === 1 ? '1 minute' : n + ' minutes'; }
