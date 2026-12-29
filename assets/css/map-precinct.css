@@ -44,7 +44,7 @@
   paint-order:stroke fill; stroke:#fffdf7; stroke-width:5; stroke-linejoin:round;
   font-family:ui-sans-serif,system-ui,"Segoe UI",Roboto,sans-serif;
 }
-.landmarks .road{fill:#6b563c; font-size:21px; font-weight:600; letter-spacing:1.6px; text-transform:uppercase}
+.landmarks .road{fill:#6b563c; font-size:20px; font-weight:600; letter-spacing:1.6px; text-transform:uppercase}
 .landmarks .spot{fill:#3d4034; font-size:20px; font-weight:550; letter-spacing:.2px}
 .canvas.nolabels .landmarks{display:none}
 @media(max-width:620px){ .landmarks{display:none} }   /* too small to read */

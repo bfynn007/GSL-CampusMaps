@@ -6,12 +6,13 @@ import { extname } from 'node:path';
 
 const suites = [
   'makola', 'round2', 'routing', 'nobanner', 'layout', 'removals',
-  'voice', 'voice-interrupt', 'campuses'
+  'voice', 'voice-interrupt', 'installed-voice', 'campuses'
 ];
 const types = {
   '.html': 'text/html',
   '.css': 'text/css',
   '.js': 'text/javascript',
+  '.mjs': 'text/javascript',
   '.webmanifest': 'application/manifest+json',
   '.png': 'image/png',
   '.webp': 'image/webp'
@@ -25,7 +26,7 @@ try {
     server = createServer(async (request, response) => {
       const pathname = new URL(request.url, 'http://localhost').pathname;
       const path = pathname === '/' ? '/index.html' : pathname;
-      if (!/^\/(?:[a-z0-9-]+\.html|sw\.js|manifest\.webmanifest|assets\/[a-z0-9./-]+)$/i.test(path) ||
+      if (!/^\/(?:[a-z0-9-]+\.html|sw\.js|manifest\.webmanifest|assets\/[a-z0-9_./-]+)$/i.test(path) ||
           path.split('/').includes('..')) {
         response.writeHead(404).end();
         return;

@@ -126,8 +126,8 @@ The public maps are a static website: HTML, CSS and plain JavaScript, with no bu
 
 ### 2.5 Design and implementation constraints
 
-- **No build step.** Scripts are classic scripts loaded with `defer`, not ES modules, so that pages also open from disk over `file://`.
-- **ES5 syntax.** No arrow functions, `const`/`let`, template literals or optional chaining in the public site's JavaScript.
+- **No build step.** The map uses deferred classic scripts and can open from disk over `file://`. The separately loaded speech worker requires the site to be served over HTTP or HTTPS.
+- **Page scripts.** Classic scripts follow the existing `var` and IIFE conventions. Bundled speech runs in a JavaScript module worker.
 - **One global.** All public behaviour hangs off `window.GSL`; no other globals.
 - **Content in data files, behaviour in scripts.** Adding a building or correcting a room name edits one file in `assets/data/`.
 - **Escaping.** Values placed into HTML go through `GSL.map.esc()`.

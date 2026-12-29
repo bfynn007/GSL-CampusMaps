@@ -22,7 +22,7 @@ For the chatbot design and steps to reuse it on another campus, see the
 - **Voice** (`assets/js/features/voice.js`, built into the browser, no AI model):
   - *Ask by voice*: the microphone button in the assistant. The answer is read back. In Chrome the speech is turned into text by the browser maker's service, so it needs a connection and the assistant says so; typing always works.
   - *Read answers aloud*: the speaker button in the assistant's header (remembered per phone).
-  - *Speak directions*: a tick box in the directions bar. Says the route and its first step when it starts. With no GPS there is no turn-by-turn speech as the walker moves; the steps stay on screen. Uses the phone's own voice, so it works offline.
+  - *Speak directions*: a tick box in the directions bar. Says the route and its first step when it starts. The steps stay on screen as the walker moves. Ask and directions share the bundled campus voice. Makola can use it offline after the first successful use if the browser retains the voice files.
 - **Offline**: once visited, the page, data and plan are cached by `sw.js`. Safari deletes a site's saved files after 7 days without a visit.
 
 ## Files

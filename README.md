@@ -64,8 +64,8 @@ The public site runs on a static file host. Publish the root HTML pages,
 `assets/`, `sw.js` and `manifest.webmanifest`. The Docker image includes
 the nginx configuration and public assets.
 
-The pages also open directly from disk over `file://`, which is why scripts are
-classic scripts rather than ES modules (see [Conventions](#conventions)).
+The map pages also open directly from disk over `file://`. Serve the site
+over HTTP or HTTPS to use the bundled voice.
 
 ### Development
 
@@ -82,6 +82,19 @@ npm test
 The suite starts a local static server. Set `BASE` to the URL of a running
 container or staging site to test the deployed configuration. Use HTTPS or
 loopback so the offline tests can register the service worker.
+
+### Campus voice
+
+Ask and spoken directions share the bundled Eleanor voice from KittenTTS 2
+Pico, with UK English pronunciation. Voice files load on first use and add
+about 9 MB to that visit. The map works while they load. Playback runs in the
+browser with WebAssembly and Web Audio. Makola can play the voice offline after
+its first successful use when the device retains the cache. Microphone input
+still uses the browser's speech recognition service.
+
+Publish `assets/voice/` with the map's other assets on GitHub Pages. See the
+[voice component notices](assets/voice/pico-v1/NOTICES.md) for licences and
+pinned sources.
 
 ### Docker
 
@@ -161,7 +174,7 @@ assets/
       search.js             finds places, rooms, class venues and services
       route.js              walking directions and the dashed route line
       chat.js               the assistant; builds its own Ask button and panel
-      voice.js              speaking and listening (browser built-ins)
+      voice.js              shared voice playback and browser speech input
     pages/                  one controller per kind of page
       home.js               pauses the hero animation off screen
       campus-list.js        builds the campus directory
@@ -207,6 +220,27 @@ campus can set its examples and buttons in `assistant` (Makola does); otherwise
 they come from its places. Where a facility isn't in the data the assistant
 says so and never guesses.
 
+### Chatbot workflow
+
+The **Ask** assistant uses question patterns and the selected campus's data to
+help visitors find places. A follow-up such as “Take me there” can use the last
+place discussed.
+
+```mermaid
+flowchart TD
+    A["Visitor opens a campus map and selects Ask"] --> B["Types, speaks, or selects a suggested question"]
+    B --> C["Assistant identifies the request"]
+    C --> D["Looks up the place in the campus data or uses the last place discussed"]
+    D --> E{"Did the assistant find a match?"}
+    E -->|No| F["Ask which place, offer suggestions, or explain what information is unavailable"]
+    E -->|Yes| G{"What did the visitor ask for?"}
+    G -->|Location| H["Give location details and offer Show on map"]
+    G -->|Directions or distance| I["Send the destination and starting point to the route calculator"]
+    I -->|Mapped route found| J["Draw the route and show walking steps, distance, and estimated time"]
+    I -->|Campus uses written directions| K["Give the recorded floor and corridor directions"]
+    I -->|Route unavailable| L["Explain why the route is unavailable"]
+```
+
 ### The `GSL` global
 
 One global, `window.GSL`, is the whole public surface:
@@ -241,12 +275,10 @@ more than one map page in `map.css`.
 
 ## Conventions
 
-- **No build step.** Scripts are plain classic scripts loaded with `defer`, not
-  ES modules. Modules are blocked by CORS on `file://`, which would stop the
-  pages opening straight from disk.
-- **ES5 syntax.** The JavaScript uses `var` and IIFEs throughout — no arrow
-  functions, `const`/`let`, template literals or optional chaining. Nothing
-  transpiles the code, so what is written is what ships.
+- **No build step.** Map pages use deferred classic scripts. The bundled voice
+  loads a separate module worker on demand when served over HTTP or HTTPS.
+- **Page scripts.** Use the existing `var` and IIFE conventions for classic
+  scripts. The bundled voice worker uses JavaScript modules.
 - **One global, `window.GSL`.** Each file adds to it; no other globals are
   created.
 - **Every data file sets `GSL.campus`**, so a page loads exactly one of them and
@@ -280,9 +312,17 @@ more than one map page in `map.css`.
   roads on the illustrated plans. They end at the place pins and have not been
   walked; the directions card says so. Whether entrances have stairs is not
   recorded there, so **No stairs** says it can't confirm a route.
-- Distances there come from a scale per plan: KNUST about 0.5 m and ACCE about
+- Distances there come from a scale per plan: KNUST 0.8 m per pixel (the plan
+  lines up with OpenStreetMap, anchored on the Ayeduase Gate), ACCE about
   0.27 m per pixel (from GPS readings far apart), GIMPA about 0.21 m per pixel
   (from parked cars; its GPS readings are too close together to give a scale).
+- KNUST's venue pins sit on the buildings their GPS readings point to, and its
+  landmark labels are only names confirmed in OpenStreetMap and KNUST's own road
+  list. The Ayeduase Gate, the KNUST Library Mall and the Engineering Gate are
+  pins too (no classes), so routes can start and end at them; other landmarks
+  are text labels, kept few so the map stays readable. The ICIL to New Agric
+  route goes round by the west road because no shorter walkway through the
+  woods is mapped; check on site.
 - On ACCE, some pins sit away from the building their description names (the
   Library pin is in the trees north of the cross-shaped green-roofed building;
   the Car Park pin is west of the visible car park). Routes end at the pins, so

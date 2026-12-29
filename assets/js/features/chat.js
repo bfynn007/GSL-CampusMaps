@@ -172,6 +172,7 @@
         '<button type="button" class="chat-speak" aria-pressed="false" aria-label="Read answers aloud" title="Read answers aloud" hidden>' + ICON.speak + '</button>' +
         '<button type="button" class="chat-close" aria-label="Close the assistant">' + ICON.close + '</button>' +
       '</div>' +
+      '<p class="chat-voice-status" role="status" hidden></p>' +
       '<div class="chat-log" role="log" aria-live="polite"></div>' +
       '<form class="chat-form" autocomplete="off">' +
         '<input type="text" aria-label="Your question" maxlength="200">' +
@@ -203,6 +204,7 @@
     var voice = GSL.voice || { canSpeak: false, canListen: false };
     var speakBtn = panel.querySelector('.chat-speak');
     var micBtn = panel.querySelector('.chat-mic');
+    var voiceStatus = panel.querySelector('.chat-voice-status');
     var peek = panel.querySelector('.chat-peek');
     var minBtn = panel.querySelector('.chat-min');
     var release = null;          // gives focus back when the open sheet closes
@@ -1026,6 +1028,12 @@
         if (!on) voice.quiet();
         showSpeak();
         if (on) voice.say('I will read my answers aloud.', { interrupt: true });
+      });
+    }
+    if (voiceStatus) {
+      document.addEventListener('gsl-voice-status', function (event) {
+        voiceStatus.textContent = event.detail;
+        voiceStatus.hidden = !event.detail;
       });
     }
 

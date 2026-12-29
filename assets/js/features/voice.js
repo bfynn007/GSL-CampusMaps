@@ -1,10 +1,8 @@
 /**
- * voice.js — speaking and listening, using only what the browser provides.
+ * voice.js — bundled campus speech and browser microphone recognition.
  *
- * There is no AI model here. Speaking uses the phone's own text-to-speech
- * (works offline). Listening uses the browser's speech recognition; in Chrome
- * that sends the audio to the browser maker's speech service and needs a
- * connection, so the assistant says so and typing always works.
+ * Speaking uses the shared model, downloaded on first use. Listening uses the
+ * browser's speech recognition and can require a connection to its service.
  *
  *   GSL.voice.canSpeak / canListen
  *   GSL.voice.say(text, { interrupt })    read text aloud
@@ -16,8 +14,8 @@
   'use strict';
 
   var Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-  var synth = window.speechSynthesis;
-  var canSpeak = !!(synth && window.SpeechSynthesisUtterance);
+  var AudioEngine = window.AudioContext || window.webkitAudioContext;
+  var canSpeak = !!(AudioEngine && window.Worker && window.WebAssembly && /^https?:$/.test(location.protocol));
   var canListen = !!Recognition;
   var SPEECH_LANGUAGE = 'en-GB';
 
@@ -25,9 +23,6 @@
     var l = navigator.language || '';
     return /^en/i.test(l) ? l : SPEECH_LANGUAGE;
   }
-
-  function locale(v) { return (v.lang || '').toLowerCase().replace(/_/g, '-'); }
-  function isBritish(v) { return /^en-(?:[a-z]{4}-)?gb(?:-|$)/.test(locale(v)); }
 
   /** Text as it should sound: units in words, no symbols read out. */
   function forSpeech(text) {
@@ -42,114 +37,111 @@
       .trim();
   }
 
-  /**
-   * How natural a voice sounds, best first. Devices ship several: the newer
-   * "Natural"/"Neural"/"Online" and Google voices sound human, while the old
-   * "Desktop" and eSpeak ones sound robotic. Voices that need the internet are
-   * skipped when the phone is offline, since they would stay silent.
-   */
-  function voiceScore(v) {
-    var name = v.name || '', l = locale(v);
-    if (!/^en(?:-|$)/.test(l) || /^en-(?:[a-z]{4}-)?ng(?:-|$)/.test(l)) return -1;
-    if (navigator.onLine === false && v.localService === false) return -1;
-    var s = 0;
-    if (/natural|neural/i.test(name)) s += 100;
-    if (/online/i.test(name)) s += 40;
-    if (/google/i.test(name)) s += 60;
-    if (/enhanced|premium|siri/i.test(name)) s += 50;
-    if (/samantha|daniel|karen|moira|serena|libby|sonia|ryan|aria|jenny|guy|abeo|ezinne/i.test(name)) s += 25;
-    if (/desktop|espeak|compact|zira|david|mark/i.test(name)) s -= 40;
-    if (l === 'en-us') s += 12;
-    return s;
-  }
-
-  var voiceKey = 'gsl-voice-en-GB';
-  var preferredVoice = '';
-  var previousVoice = '';
+  var audio = null, player = null, worker = null;
   var pendingSpeech = [];
-  var voiceTimer = null;
-  var voiceListWaited = false;
-  try {
-    preferredVoice = localStorage.getItem(voiceKey) || '';
-    previousVoice = localStorage.getItem('gsl-voice-default') || '';
-  } catch (e) { /* storage unavailable */ }
+  var generation = 0, currentRequest = null;
+  var speechTimeout;
+  var readyAudio = null;
+  var status = '';
 
-  function voiceId(v) { return v.voiceURI || v.name + ':' + v.lang; }
+  function setStatus(text) {
+    if (text === status) return;
+    status = text;
+    document.dispatchEvent(new CustomEvent('gsl-voice-status', { detail: text }));
+  }
 
-  function rememberBritishVoice(v) {
-    if (!preferredVoice && v && isBritish(v)) {
-      preferredVoice = voiceId(v);
-      try { localStorage.setItem(voiceKey, preferredVoice); } catch (e) { /* keep it for this page */ }
+  function unavailable() {
+    clearTimeout(speechTimeout);
+    if (worker) worker.terminate();
+    worker = null;
+    currentRequest = null;
+    quiet();
+    setStatus(navigator.onLine === false
+      ? 'Connect to the internet to load the campus voice.'
+      : 'Voice is unavailable. You can read the reply on screen.');
+  }
+
+  // Set up audio while the user is tapping, before a spoken reply arrives.
+  function prepare() {
+    if (!canSpeak) return;
+    try {
+      if (!audio) audio = new AudioEngine();
+      if (audio.state === 'suspended' || audio.state === 'interrupted') {
+        audio.resume().catch(unavailable);
+      }
+    } catch (e) {
+      unavailable();
     }
-    return v;
   }
 
-  function pickVoice(allowFallback) {
-    var voices = (synth.getVoices() || []).filter(function (v) { return voiceScore(v) >= 0; });
-    var british = voices.filter(isBritish);
-    // Use the same named UK voice across devices that offer it.
-    var recommended = british.filter(function (v) {
-      var name = v.name + ' ' + voiceId(v);
-      return /\ben-GB-SoniaNeural\b/i.test(name) || /\bmicrosoft\b.*\bsonia\b.*\bnatural\b/i.test(name);
-    });
-    var saved = preferredVoice || previousVoice;
-    var savedCandidates = !preferredVoice && recommended.length ? recommended : british;
-    var match = savedCandidates.filter(function (v) { return voiceId(v) === saved; })[0];
-    if (match) return rememberBritishVoice(match);
-    if (!allowFallback && (!british.length || (preferredVoice && navigator.onLine !== false))) return null;
-
-    var candidates = recommended.length ? recommended : (british.length ? british : voices);
-    var best = null, bestScore = -1;
-    candidates.forEach(function (v) {
-      var s = voiceScore(v);
-      if (s > bestScore || (s === bestScore && best && voiceId(v) < voiceId(best))) { best = v; bestScore = s; }
-    });
-    return rememberBritishVoice(best);
+  function playNext() {
+    if (!audio) return;
+    try {
+      if (!player && readyAudio) {
+        var next = readyAudio;
+        readyAudio = null;
+        var buffer = audio.createBuffer(1, next.samples.length, next.sampleRate);
+        buffer.getChannelData(0).set(next.samples);
+        var source = audio.createBufferSource();
+        player = source;
+        source.buffer = buffer;
+        source.connect(audio.destination);
+        source.onended = function () {
+          if (player !== source) return;
+          player = null;
+          playNext();
+        };
+        source.start();
+      }
+      // Prepare the next sentence while the current one plays.
+      if (currentRequest !== null || readyAudio || !pendingSpeech.length) return;
+      if (!worker) {
+        setStatus('Preparing the campus voice…');
+        worker = new Worker('assets/voice/pico-v1/worker.mjs', { type: 'module' });
+        worker.onmessage = receiveSpeech;
+        worker.onerror = unavailable;
+        worker.onmessageerror = unavailable;
+      }
+      currentRequest = generation;
+      speechTimeout = setTimeout(unavailable, 90000);
+      worker.postMessage(pendingSpeech.shift());
+    } catch (e) {
+      unavailable();
+    }
   }
 
-  function flushSpeech(allowFallback) {
-    if (!pendingSpeech.length) return;
-    allowFallback = allowFallback || voiceListWaited;
-    var v = pickVoice(allowFallback);
-    if (!v && !allowFallback) return;
-    clearTimeout(voiceTimer);
-    voiceTimer = null;
-    var parts = pendingSpeech;
-    pendingSpeech = [];
-    parts.forEach(function (part) {
-      var u = new SpeechSynthesisUtterance(part);
-      u.lang = v ? v.lang.replace(/_/g, '-') : SPEECH_LANGUAGE;
-      try { if (v) u.voice = v; } catch (e) { /* voice went away */ }
-      u.rate = 0.95;
-      u.pitch = 1;
-      synth.speak(u);
-    });
-  }
-  if (canSpeak && synth.addEventListener) {
-    synth.addEventListener('voiceschanged', function () { flushSpeech(false); });
-  }
-
-  /** Sentences, so long answers aren't cut off (some browsers stop after ~15 s). */
-  function sentences(text) {
-    return (text.match(/[^.!?]+[.!?]*/g) || [text]).map(function (s) { return s.trim(); }).filter(Boolean);
+  function receiveSpeech(event) {
+    clearTimeout(speechTimeout);
+    var discard = currentRequest !== generation;
+    currentRequest = null;
+    var data = event.data;
+    if (data.error) { unavailable(); return; }
+    setStatus('');
+    if (!discard && data.samples.length) readyAudio = data;
+    playNext();
   }
 
   function say(text, opts) {
     if (!canSpeak || !text) return;
     if (opts && opts.interrupt) quiet();
-    pendingSpeech = pendingSpeech.concat(sentences(forSpeech(text)));
-    flushSpeech(false);
-    // Some phones populate their list asynchronously after the page loads.
-    if (pendingSpeech.length && voiceTimer === null) {
-      voiceTimer = setTimeout(function () { voiceListWaited = true; flushSpeech(true); }, 700);
-    }
+    prepare();
+    var clean = forSpeech(text);
+    (clean.match(/[^.!?]+[.!?]*/g) || [clean]).forEach(function (sentence) {
+      var parts = sentence.trim().match(/.{1,160}(?:\s|$)|\S+/g) || [];
+      pendingSpeech = pendingSpeech.concat(parts.map(function (s) { return s.trim(); }));
+    });
+    playNext();
   }
 
   function quiet() {
-    clearTimeout(voiceTimer);
-    voiceTimer = null;
+    generation++;
     pendingSpeech = [];
-    if (canSpeak) synth.cancel();
+    readyAudio = null;
+    if (player) {
+      var source = player;
+      player = null;
+      source.stop();
+    }
   }
 
   /**
@@ -164,7 +156,7 @@
   var CHOICE = 'button, a[href], select, input, label, [role="button"], [role="option"], .pin, [data-id]';
   if (canSpeak) {
     document.addEventListener('click', function (event) {
-      if (!synth.speaking && !synth.pending && !pendingSpeech.length) return;
+      if (!player && currentRequest === null && !pendingSpeech.length) return;
       var el = event.target && event.target.closest ? event.target.closest(CHOICE) : null;
       if (!el || el.closest('[data-voice-keep], summary')) return;
       quiet();
@@ -176,6 +168,7 @@
     if (!canListen) { o.onError('unsupported'); return null; }
     if (navigator.onLine === false) { o.onError('offline'); return null; }
     quiet();                                   // don't let the phone hear itself
+    prepare();
     var rec = new Recognition();
     rec.lang = recognitionLanguage();
     rec.interimResults = true;
@@ -280,6 +273,6 @@
 
   GSL.voice = {
     canSpeak: canSpeak, canListen: canListen,
-    say: say, quiet: quiet, listen: listen, pref: pref, _forSpeech: forSpeech, _score: voiceScore
+    say: say, quiet: quiet, listen: listen, pref: pref, status: function () { return status; }, _forSpeech: forSpeech
   };
 }(window.GSL));

@@ -213,6 +213,30 @@ for (const campus of Object.keys(CAMPUSES)) {
   await p.close();
 }
 
+// The upgraded KNUST plan (2026-12-17): verified landmarks, venue pins on their GPS
+// buildings, and the gates and library as pins that routes can start and end at.
+{
+  const p = await open('knust', 1280, 900);
+  const k = await p.evaluate(() => {
+    const labels = [...document.querySelectorAll('#landmarks text')].map((t) => t.textContent);
+    const A = GSL.campus.places['new-college-block'], C = GSL.campus.places['new-cabe-building'];
+    const roads = [...document.querySelectorAll('#landmarks .road')].map((t) => getComputedStyle(t).fontSize);
+    return { labels, roads, mpp: GSL.campus.plan.metresPerPixel, a: [A.x, A.y], c: [C.x, C.y, C.road],
+      pins: ['ayeduase-gate', 'library-mall', 'engineering-gate'].filter((id) => document.querySelector('.pin[data-id="' + id + '"]')) };
+  });
+  check('knust: Ayeduase Gate, Library Mall and Engineering Gate are pins', k.pins.length === 3, k.pins);
+  check('knust: every road name is the same size', k.roads.length >= 6 && new Set(k.roads).size === 1, k.roads);
+  check('knust: labels not found on the ground are gone', !k.labels.some((l) => /Octopus|Sarfo|Beacon|Nana Kese/.test(l)), k.labels);
+  check('knust: scale matches OpenStreetMap (0.8 m per pixel)', k.mpp === 0.8, k.mpp);
+  check('knust: New Agric pin on its GPS building', Math.abs(k.a[0] - 45.3) < 1 && Math.abs(k.a[1] - 31.5) < 1, k.a);
+  check('knust: New CABE pin on its GPS building, by Duncanson Road', Math.abs(k.c[0] - 49.6) < 1 && Math.abs(k.c[1] - 61.4) < 1 && k.c[2] === 'Duncanson Road', k.c);
+  const reply = await ask(p, 'from New Agriculture and Natural Resource Building to New CABE Building');
+  const m = +((reply.match(/(\d+) m/) || [])[1] || 0);
+  check('knust: New Agric to New CABE goes the direct way (under 700 m)', m > 0 && m < 700, reply);
+  const gate = await ask(p, 'from Ayeduase Gate to KNUST Library Mall');
+  check('knust: routes start at the Ayeduase Gate', /^Directions from the Ayeduase Gate to the KNUST Library Mall: \d+ m/.test(gate), gate);
+  await p.close();
+}
 await browser.close();
 console.log(`\n${passes} passed, ${failures} failed`);
 process.exit(failures ? 1 : 0);
